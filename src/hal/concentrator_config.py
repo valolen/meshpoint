@@ -90,6 +90,14 @@ class ConcentratorChannelPlan:
             if freq_hz != default_hz or not is_longfast:
                 raise ValueError("Experimental multichannel RX requires EU_868 LongFast")
             plan = cls.meshtastic_eu868_default()
+            # Experimental RF0 LO offset; absolute IF and TX frequencies stay fixed.
+            # Inspired by GrayHatGuy/meshpoint-rnode commit 7f1ad1b.
+            offset = int(os.getenv("MESHPOINT_RF0_OFFSET_HZ", "0"))
+            if offset not in (-75000, 0, 75000):
+                raise ValueError("MESHPOINT_RF0_OFFSET_HZ must be -75000, 0 or 75000")
+            plan.radio_0_freq_hz += offset
+            logger.info("AXON RF0 center=%d Hz offset=%+d Hz; IF8=%d Hz",
+                        plan.radio_0_freq_hz, offset, freq_hz)
             plan.radio_1_freq_hz = 868_300_000
             plan.multi_sf_channels = [
                 ChannelConfig(frequency_hz=f, rf_chain=chain)

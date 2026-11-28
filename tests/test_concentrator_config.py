@@ -166,5 +166,28 @@ class TestFromRadioConfigValidation(unittest.TestCase):
         self.assertTrue(all(ch.enabled for ch in plan.multi_sf_channels))
 
 
+class TestAxonRfOffset(unittest.TestCase):
+    def test_offsets_preserve_channels(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                       "MESHPOINT_RF0_OFFSET_HZ": "0"}):
+            baseline = ConcentratorChannelPlan.from_radio_config("EU_868", 869.525)
+        for offset in (-75000, 0, 75000):
+            with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                           "MESHPOINT_RF0_OFFSET_HZ": str(offset)}):
+                plan = ConcentratorChannelPlan.from_radio_config("EU_868", 869.525)
+            self.assertEqual(plan.radio_0_freq_hz, 869525000 + offset)
+            self.assertEqual(plan.radio_1_freq_hz, baseline.radio_1_freq_hz)
+            self.assertEqual(plan.multi_sf_channels, baseline.multi_sf_channels)
+            self.assertEqual(plan.single_sf_channel, baseline.single_sf_channel)
+
+    def test_invalid_offset(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                       "MESHPOINT_RF0_OFFSET_HZ": "1000000"}):
+            with self.assertRaises(ValueError):
+                ConcentratorChannelPlan.from_radio_config("EU_868", 869.525)
+
+
 if __name__ == "__main__":
     unittest.main()

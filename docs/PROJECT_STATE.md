@@ -4,6 +4,7 @@ Updated: 2026-11-29. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
+- Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
 - Source baseline inspected for this handover: c791c50b98100a67f0eb3bd1d4689d14cd84e0d3 (compact Msg Map Trace actions).

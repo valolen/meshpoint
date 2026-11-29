@@ -197,19 +197,7 @@ class ClientSession:
             except (ValueError, TypeError, OverflowError):
                 continue
             yield msg
-        radio = self.config.radio
-        msg = mesh_pb2.FromRadio()
-        lora = msg.config.lora
-        enum_set(lora, "region", radio.region)
-        lora.use_preset = False
-        lora.spread_factor = radio.spreading_factor
-        lora.bandwidth = round(radio.bandwidth_khz)
-        lora.coding_rate = int(str(radio.coding_rate).split("/")[-1])
-        lora.hop_limit = self.config.transmit.hop_limit
-        lora.tx_power = radio.tx_power_dbm
-        if radio.frequency_mhz:
-            lora.override_frequency = radio.frequency_mhz
-        yield msg
+        yield self.lora_config_response()
         # Do not expose private PSKs on an unauthenticated transport.
         names = [self.config.meshtastic.primary_channel_name,
                  *self.config.meshtastic.channel_keys]
@@ -222,6 +210,34 @@ class ClientSession:
         msg = mesh_pb2.FromRadio()
         msg.config_complete_id = request.want_config_id
         yield msg
+
+    def lora_config_response(self):
+        """Report native radio parameters and the actual TX configuration."""
+        from src.radio.presets import preset_from_params
+
+        radio = self.config.radio
+        tx = self.config.transmit
+        msg = mesh_pb2.FromRadio()
+        lora = msg.config.lora
+        enum_set(lora, "region", radio.region)
+        # Native Meshpoint uses explicit modulation and frequency settings.
+        # Report matching preset as metadata, without enabling preset mode.
+        preset = preset_from_params(radio.spreading_factor,
+                                    radio.bandwidth_khz, radio.coding_rate)
+        if preset:
+            enum_set(lora, "modem_preset", preset)
+        lora.use_preset = False
+        lora.spread_factor = radio.spreading_factor
+        lora.bandwidth = round(radio.bandwidth_khz)
+        lora.coding_rate = int(str(radio.coding_rate).split("/")[-1])
+        lora.hop_limit = tx.hop_limit
+        lora.tx_power = tx.tx_power_dbm
+        lora.tx_enabled = bool(tx.enabled)
+        if radio.frequency_mhz:
+            lora.override_frequency = radio.frequency_mhz
+        if radio.slot is not None:
+            lora.channel_num = radio.slot
+        return msg
 
     def packet_response(self, packet):
         """Forward decoded traffic for this node or a known broadcast channel."""

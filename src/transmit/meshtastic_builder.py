@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import struct
+import time
 from typing import Sequence
 
 from src.decode.crypto_service import CryptoService
@@ -296,6 +297,10 @@ class MeshtasticPacketBuilder:
             from meshtastic.protobuf import mesh_pb2
 
             pos = mesh_pb2.Position()
+            # Static coordinates still need the time of this position report.
+            now = int(time.time())
+            pos.time = now
+            pos.timestamp = now
             if precision_bits is not None:
                 if not 1 <= int(precision_bits) <= 32:
                     logger.error("Position precision_bits must be 1..32")

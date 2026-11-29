@@ -49,3 +49,32 @@ def test_client_api_channel_config():
     assert channels[1].settings.downlink_enabled
     assert channels[1].settings.module_settings.position_precision == 32
     assert not channels[1].settings.psk
+
+
+def test_client_api_additional_config():
+    from types import SimpleNamespace
+    cfg = AppConfig()
+    cfg.transmit.position.interval_minutes = 15
+    cfg.transmit.position.coordinate_source = "static"
+    cfg.mqtt.enabled = True
+    cfg.mqtt.broker = "example.invalid"
+    cfg.mqtt.port = 8883
+    cfg.mqtt.username = "test-user"
+    cfg.mqtt.password = "never-export"
+    cfg.mqtt.tls_enabled = True
+    cfg.mqtt.publish_json = True
+    cfg.mqtt.topic_root = "msh"
+    cfg.mqtt.region = "EU_868/LT"
+    session = ClientSession(cfg, None, SimpleNamespace(
+        location_source=SimpleNamespace(source_name="static")), None)
+    pos = session.position_config_response().config.position
+    assert pos.fixed_position
+    assert pos.position_broadcast_secs == 900
+    assert not session.bluetooth_config_response().config.bluetooth.enabled
+    mqtt = session.mqtt_config_response().moduleConfig.mqtt
+    assert mqtt.enabled and mqtt.tls_enabled and mqtt.json_enabled
+    assert mqtt.address == "example.invalid:8883"
+    assert mqtt.username == "test-user"
+    assert mqtt.root == "msh/EU_868/LT"
+    assert not mqtt.password
+    assert not mqtt.proxy_to_client_enabled

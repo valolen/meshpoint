@@ -158,11 +158,18 @@ class ClientSession:
         yield msg
         msg = mesh_pb2.FromRadio()
         msg.metadata.firmware_version = self.identity.firmware_version
-        enum_set(msg.metadata, "hw_model", "PRIVATE_HW")
+        from src.transmit.tx_service import HW_MODEL_PORTDUINO
+        msg.metadata.hw_model = HW_MODEL_PORTDUINO
         yield msg
         ident = self.identity
-        yield node_info(number, ident.long_name, ident.short_name,
-                        ident.latitude, ident.longitude, ident.altitude)
+        local = node_info(number, ident.long_name, ident.short_name,
+                          ident.latitude, ident.longitude, ident.altitude)
+        local.node_info.user.hw_model = HW_MODEL_PORTDUINO
+        crypto = getattr(self.pipeline, "_crypto", None)
+        key = getattr(crypto, "public_key", None)
+        if isinstance(key, bytes) and len(key) == 32:
+            local.node_info.user.public_key = key
+        yield local
         for node in await self.pipeline.node_repo.get_all_with_signal(limit=5000):
             if node["protocol"] != "meshtastic":
                 continue
@@ -189,7 +196,7 @@ class ClientSession:
                                 int(node[key]) if field == "battery_level" else float(node[key]))
                 if node.get("public_key"):
                     try:
-                        key = base64.b64decode(node["public_key"], validate=True)
+                        key = bytes.fromhex(node["public_key"])
                         if len(key) == 32:
                             info.user.public_key = key
                     except (ValueError, TypeError):
@@ -198,11 +205,59 @@ class ClientSession:
                 continue
             yield msg
         yield self.lora_config_response()
+        yield self.position_config_response()
+        yield self.bluetooth_config_response()
+        yield self.mqtt_config_response()
         for msg in self.channel_config_responses():
             yield msg
         msg = mesh_pb2.FromRadio()
         msg.config_complete_id = request.want_config_id
         yield msg
+
+    def position_config_response(self):
+        from src.transmit.broadcast_interval import clamp_interval_minutes
+
+        msg = mesh_pb2.FromRadio()
+        pos = msg.config.position
+        cfg = self.config.transmit.position
+        pos.position_broadcast_secs = clamp_interval_minutes(
+            cfg.interval_minutes,
+            field_name="transmit.position.interval_minutes") * 60
+        pos.fixed_position = cfg.coordinate_source == "static"
+        location = self.config.location
+        source = getattr(getattr(self.pipeline, "location_source", None),
+                         "source_name", None)
+        gps_active = source is not None and source != "static"
+        enum_set(pos, "gps_mode", "ENABLED" if gps_active else "DISABLED")
+        if gps_active:
+            pos.gps_update_interval = location.update_interval_seconds
+        # Fixed coordinates are carried in local NodeInfo.position, not
+        # Config.PositionConfig; RF and MQTT privacy policies differ.
+        return msg
+
+    def bluetooth_config_response(self):
+        msg = mesh_pb2.FromRadio()
+        # BlueZ adapter presence alone is not Meshtastic GATT availability.
+        msg.config.bluetooth.enabled = False
+        return msg
+
+    def mqtt_config_response(self):
+        from src.relay.mqtt_formatter import _build_topic_prefix
+
+        cfg = self.config.mqtt
+        msg = mesh_pb2.FromRadio()
+        mqtt = msg.moduleConfig.mqtt
+        mqtt.enabled = cfg.enabled
+        mqtt.address = f"{cfg.broker}:{cfg.port}" if cfg.port != 1883 else cfg.broker
+        mqtt.username = cfg.username
+        # Never disclose broker credentials on unauthenticated TCP.
+        mqtt.json_enabled = cfg.publish_json
+        mqtt.tls_enabled = cfg.tls_enabled
+        mqtt.root = _build_topic_prefix(cfg.topic_root, cfg.region)
+        # Native publisher mixes encrypted and decoded envelopes; there is
+        # no equivalent global encryption_enabled configuration.
+        mqtt.proxy_to_client_enabled = False
+        return msg
 
     def channel_config_responses(self):
         from src.relay.channel_policy import channel_mqtt_policy

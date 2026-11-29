@@ -61,14 +61,21 @@ class NodeMap {
             const body = L.DomUtil.create('div', 'axon-map-legend-body');
             body.innerHTML = el.innerHTML;
             el.replaceChildren();
+            // Bottom-left control: keep the toggle at the bottom, so opening
+            // the content never moves the close target up behind other controls.
+            el.appendChild(body);
             const toggle = L.DomUtil.create('button', 'axon-map-legend-toggle', el);
             toggle.type = 'button';
-            toggle.textContent = 'Legend';
-            toggle.setAttribute('aria-expanded', 'false');
-            el.appendChild(body);
-            toggle.addEventListener('click', () => {
-                const open = el.classList.toggle('axon-map-legend--open');
+            const setOpen = (open) => {
+                el.classList.toggle('axon-map-legend--open', open);
+                toggle.textContent = open ? 'Close legend ×' : 'Legend';
                 toggle.setAttribute('aria-expanded', String(open));
+            };
+            setOpen(false);
+            toggle.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setOpen(!el.classList.contains('axon-map-legend--open'));
             });
             L.DomEvent.disableClickPropagation(el);
             L.DomEvent.disableScrollPropagation(el);
@@ -88,7 +95,11 @@ class NodeMap {
                 position: 'topright', collapsed: phoneLayout.matches,
             }).addTo(this._map);
             legend.getContainer()?.classList.remove('axon-map-legend--open');
-            legend.getContainer()?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+            const legendToggle = legend.getContainer()?.querySelector('button');
+            if (legendToggle) {
+                legendToggle.textContent = 'Legend';
+                legendToggle.setAttribute('aria-expanded', 'false');
+            }
         });
 
         this._map.on('overlayadd', (e) => {

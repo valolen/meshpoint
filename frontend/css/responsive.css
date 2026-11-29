@@ -184,7 +184,16 @@
     }
     #map .axon-map-legend:not(.axon-map-legend--open) .axon-map-legend-body { display: none; }
     #map .axon-map-legend { padding: 0 !important; max-width: 70vw; }
-    #map .axon-map-legend-body { padding: 0 10px 8px; max-height: 38dvh; overflow-y: auto; }
+    #map .axon-map-legend-body {
+        padding: 8px 10px; max-height: 145px; max-height: min(26dvh, 145px);
+        overflow-y: auto;
+    }
+    #map .axon-map-legend-toggle {
+        width: 100%; min-height: 44px; touch-action: manipulation;
+    }
+    #map .axon-map-legend--open .axon-map-legend-toggle {
+        border-top: 1px solid #35465d;
+    }
     #map .leaflet-control-layers-toggle { width: 44px; height: 44px; }
     #map .leaflet-control-layers-expanded { max-width: 75vw; max-height: 40dvh; overflow-y: auto; }
     #map .leaflet-control-layers label { min-height: 32px; display: flex; align-items: center; }

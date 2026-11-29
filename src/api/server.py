@@ -343,7 +343,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         client_api = None
         try:
             from src.client_api.tcp import start_client_api
-            client_api = await start_client_api(config, identity, pipeline, tx_service)
+            client_api = await start_client_api(config, identity, pipeline, tx_service, channel_hash_resolver)
         except Exception:
             logger.exception("Meshtastic client API unavailable")
         try:

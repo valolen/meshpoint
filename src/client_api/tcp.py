@@ -36,8 +36,29 @@ class TCPServer:
         self.session = session
         self.server = None
         self.clients = set()
+        self.ready = set()
+        self.tasks = set()
+
+    def on_packet(self, packet):
+        if not self.ready:
+            return
+        try:
+            response = self.session.packet_response(packet)
+            if response is None:
+                return
+            data = frame(response)
+            for writer in tuple(self.ready):
+                if writer.transport.get_write_buffer_size() > 65536:
+                    writer.close()
+                    self.ready.discard(writer)
+                elif not writer.is_closing():
+                    writer.write(data)
+        except Exception:
+            logger.debug("Unable to forward mesh packet", exc_info=True)
 
     async def handle(self, reader, writer):
+        task = asyncio.current_task()
+        self.tasks.add(task)
         peer = writer.get_extra_info("peername")
         try:
             address = ipaddress.ip_address(peer[0])
@@ -54,15 +75,21 @@ class TCPServer:
                 request = await asyncio.wait_for(read_frame(reader), 300)
                 if request.WhichOneof("payload_variant") == "disconnect":
                     break
+                if request.WhichOneof("payload_variant") == "want_config_id":
+                    self.ready.discard(writer)
                 async for response in self.session.responses(request):
                     writer.write(frame(response))
                     await asyncio.wait_for(writer.drain(), 10)
+                if request.WhichOneof("payload_variant") == "want_config_id":
+                    self.ready.add(writer)
         except (asyncio.IncompleteReadError, ConnectionError, asyncio.TimeoutError):
             pass
         except Exception:
             logger.exception("Meshtastic TCP session failed")
         finally:
+            self.ready.discard(writer)
             self.clients.discard(writer)
+            self.tasks.discard(task)
             writer.close()
             try:
                 await writer.wait_closed()
@@ -70,17 +97,22 @@ class TCPServer:
                 pass
 
     async def stop(self):
+        self.ready.clear()
         self.server.close()
         await self.server.wait_closed()
         for writer in list(self.clients):
             writer.close()
+        for task in tuple(self.tasks):
+            task.cancel()
+        await asyncio.gather(*tuple(self.tasks), return_exceptions=True)
 
 
-async def start_client_api(config, identity, pipeline, tx_service):
+async def start_client_api(config, identity, pipeline, tx_service, channel_resolver=None):
     if tx_service is None or os.getenv("MESHPOINT_CLIENT_TCP", "0") != "1":
         return None
-    service = TCPServer(ClientSession(config, identity, pipeline, tx_service))
+    service = TCPServer(ClientSession(config, identity, pipeline, tx_service, channel_resolver))
     service.server = await asyncio.start_server(
         service.handle, os.getenv("MESHPOINT_CLIENT_TCP_HOST", "0.0.0.0"), 4403)
+    pipeline.on_packet(service.on_packet)
     logger.info("Meshtastic read-only TCP API listening on port 4403")
     return service

@@ -33,6 +33,15 @@ def test_client_api_traceroute():
         response = session.packet_response(reply)
         assert response.packet.decoded.request_id == 100
         assert response.packet.decoded.payload == route.SerializeToString()
+        # A second return path must not become an unsolicited client trace.
+        route.route_back.append(987)
+        reply.raw_app_payload = route.SerializeToString()
+        reply.hop_start = 2
+        reply.hop_limit = 1
+        assert session.packet_response(reply) is None
+        # A different request remains visible.
+        reply.decoded_payload["request_id"] = 44
+        assert session.packet_response(reply) is not None
         packet.id = 101
         packet.to = 0xffffffff
         assert (await session.send_packet(packet)).queueStatus.res != 0

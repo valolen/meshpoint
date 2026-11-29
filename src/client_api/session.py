@@ -50,6 +50,7 @@ class ClientSession:
         self.message_repo = message_repo
         self.pending = OrderedDict()
         self.recent = OrderedDict()
+        self.trace_responses = OrderedDict()
 
     def _expire_ids(self):
         cutoff = time.monotonic() - 600
@@ -277,4 +278,19 @@ class ClientSession:
                                int(packet.source_id.lstrip("!"), 16) == target):
                 request_id = client_id
         out.decoded.request_id = request_id
+        # The concentrator intentionally retains alternative RF return paths.
+        # A standard client expects one result per trace request, however.
+        # Suppress extra copies here only, after validating routing/correlation.
+        if port == ports.PORTNUM_TRACEROUTE and destination == local and request_id:
+            key = (int(payload.get("request_id", 0)),
+                   getattr(out, "from"), destination)
+            now = time.monotonic()
+            while self.trace_responses and (
+                next(iter(self.trace_responses.values())) < now - 600
+                or len(self.trace_responses) >= 1024
+            ):
+                self.trace_responses.popitem(last=False)
+            if key in self.trace_responses:
+                return None
+            self.trace_responses[key] = now
         return msg

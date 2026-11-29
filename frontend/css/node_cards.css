@@ -322,3 +322,31 @@
 .nc-chip--good .nc-bar.active { background: #4ecdc4; }
 .nc-chip--fair .nc-bar.active { background: #ffd54f; }
 .nc-chip--poor .nc-bar.active { background: #ff5252; }
+
+
+/* Compact quick actions: retain the card's existing height and theme. */
+.nc-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+}
+.nc-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.2rem 0.25rem;
+    background: transparent;
+    border: 1px solid var(--accent-cyan, #06b6d4);
+    border-radius: 5px;
+    color: var(--accent-cyan, #06b6d4);
+    font: 600 0.65rem var(--font-mono, monospace);
+    line-height: 1.2;
+    cursor: pointer;
+}
+.nc-action svg { width: 13px; height: 13px; flex-shrink: 0; }
+.nc-action:not(:disabled):hover { background: rgba(6, 182, 212, 0.13); }
+.nc-action:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.nc-action:disabled { opacity: 0.35; cursor: default; }

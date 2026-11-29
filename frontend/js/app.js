@@ -184,7 +184,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         },
     });
 
-    const nodeCards = new NodeCards('node-list', (node) => nodeDrawer.open(node));
+    const nodeCards = new NodeCards('node-list', (node) => nodeDrawer.open(node), {
+        onSendMessage: node => _openMessagingForNode(node),
+        onViewOnMap: node => {
+            if (node.has_position && node.latitude != null && node.longitude != null) {
+                nodeMap.centerOn(node.latitude, node.longitude);
+            }
+        },
+    });
 
     const backdrop = document.getElementById('node-backdrop');
     if (backdrop) {

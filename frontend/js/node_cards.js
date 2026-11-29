@@ -12,9 +12,10 @@ class NodeCards {
     static FILTER_STORAGE_KEY = 'meshpoint.nodeCards.filter';
     static FAVORITES_ONLY_STORAGE_KEY = 'meshpoint.nodeCards.favoritesOnly';
 
-    constructor(containerId, onCardClick) {
+    constructor(containerId, onCardClick, actions = {}) {
         this._container = document.getElementById(containerId);
         this._onCardClick = onCardClick;
+        this._actions = actions;
         this._nodes = [];
         this._localNodeId = '';
         fetch('/api/config', {credentials: 'same-origin'})
@@ -213,10 +214,16 @@ class NodeCards {
             });
         });
 
-        this._container.querySelectorAll('[data-traceroute]').forEach(btn => {
+        this._container.querySelectorAll('[data-node-action]').forEach(btn => {
             btn.addEventListener('click', e => {
                 e.stopPropagation();
-                this._runTraceroute(btn.closest('.nc-card').dataset.nodeId);
+                const node = this._nodes.find(n => n.node_id === btn.closest('.nc-card')?.dataset.nodeId);
+                if (!node || btn.disabled) return;
+                switch (btn.dataset.nodeAction) {
+                    case 'message': this._actions.onSendMessage?.(node); break;
+                    case 'map': this._actions.onViewOnMap?.(node); break;
+                    case 'trace': this._runTraceroute(node.node_id); break;
+                }
             });
         });
         this._container.querySelectorAll('.nc-card').forEach(el => {
@@ -397,8 +404,21 @@ class NodeCards {
             ${signal}
             ${telemetry}
             ${meta}
-            ${proto === 'meshtastic' && !this._isLocal(n) && /^[!]?([0-9a-f]{8})$/i.test(n.node_id) ? '<button type="button" class="nc-chip" data-traceroute>Traceroute</button>' : ''}
+            ${this._buildActions(n, proto)}
         </div>`;
+    }
+
+    _buildActions(n, proto) {
+        const local = this._isLocal(n);
+        const canTrace = proto === 'meshtastic' && !local && /^!?[0-9a-f]{8}$/i.test(n.node_id);
+        const svg = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+        const button = (action, label, title, icon, enabled) =>
+            '<button type="button" class="nc-action" data-node-action="' + action + '" title="' + title + '" aria-label="' + title + '"' + (enabled ? '' : ' disabled') + '>' + icon + '<span>' + label + '</span></button>';
+        return '<div class="nc-actions">' +
+            button('message', 'Msg', 'Send message', svg('<path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/><path d="M9 11h7"/>'), !!this._actions.onSendMessage && !local) +
+            button('map', 'Map', n.has_position ? 'View on map' : 'No position available', svg('<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'), !!this._actions.onViewOnMap && !!n.has_position) +
+            button('trace', 'Trace', 'Traceroute', svg('<circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="m10.5 8-4 8m7-8 4 8"/>'), canTrace) +
+            '</div>';
     }
 
     _buildSignal(n) {

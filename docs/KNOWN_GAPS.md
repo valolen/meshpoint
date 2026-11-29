@@ -18,6 +18,13 @@ Living register of defects, missing functionality and compatibility gaps discove
 - UI/API: web LoRa setting, truthful TCP/BLE config readback; config writes only after the agreed readback validation and authorization work.
 - Acceptance: protobuf/encrypted round-trip tests for enabled/disabled, field verification with another gateway, privacy regression tests. Do not infer this setting from MQTT connection or uplink state.
 
+### AXON-003 — Native Meshtastic device roles and rebroadcast policy
+- Status: confirmed configuration gap for native gateway; planned.
+- Evidence: inspected src/config.py (TransmitConfig and RelayConfig), src/api/routes/config_routes.py and src/transmit/nodeinfo_broadcaster.py. Native configuration exposes relay enabled, rate, burst and RSSI thresholds, but no configurable Meshtastic device role or rebroadcast_mode. Client API currently does not send DeviceConfig; MeshDeck displays default CLIENT / ALL, which are not evidence of actual configured policy.
+- Expected: study upstream role and rebroadcast semantics; define supported roles and their actual behavior for SX1302 gateway; persist a single canonical configuration, expose it in web UI and report it via standard DeviceConfig and NodeInfo. Do not advertise roles whose behavior is not implemented. Preserve existing relay safeguards and provide explicit migration/default behavior.
+- Related: AXON-001 covers server-side favorites and CLIENT_BASE favorite-aware relay behavior. Coordinate implementation with that item rather than duplicate it.
+- Acceptance: role-specific controlled relay tests, readback consistency and persistence; existing traffic and duty-cycle regression tests. Configuration writes from TCP/BLE remain deferred pending accurate readback and authorization.
+
 ## Resolved
 
 Move entries here only after recording the fixing commit and verification results.

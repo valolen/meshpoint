@@ -200,3 +200,37 @@
     #map .leaflet-control-zoom a { width: 36px; height: 36px; line-height: 36px; }
     #map .leaflet-control { -webkit-user-select: none; user-select: none; }
 }
+
+/* AXON mobile Messages: one pane at a time; desktop retains both panes. */
+.msg-chat__back { display: none; }
+@media (max-width: 767px) {
+    #messaging-panel > .messaging {
+        margin: 0.4rem; margin-bottom: max(0.4rem, env(safe-area-inset-bottom));
+        min-width: 0; min-height: 0; flex: 1 1 0; height: auto;
+    }
+    #messaging-panel .msg-sidebar {
+        flex: 1 1 0; width: 100%; max-height: none; min-height: 0;
+        border: 0;
+    }
+    #messaging-panel .messaging:not(.messaging--thread) > .msg-chat,
+    #messaging-panel .messaging--thread > .msg-sidebar { display: none; }
+    #messaging-panel .messaging--thread > .msg-chat {
+        display: flex; flex: 1 1 0; width: 100%; min-height: 0;
+    }
+    #messaging-panel .msg-sidebar__list,
+    #messaging-panel .msg-chat__messages { overflow-y: auto; overscroll-behavior-y: contain; }
+    #messaging-panel .msg-chat__back {
+        display: inline-flex; align-items: center; justify-content: center;
+        flex-shrink: 0; width: 44px; height: 44px; border: 1px solid var(--msg-border);
+        border-radius: 8px; background: transparent; color: var(--msg-text);
+        font: 28px/1 system-ui; cursor: pointer; touch-action: manipulation;
+    }
+    #messaging-panel .msg-chat__header { gap: 0.45rem; padding: 0.4rem; }
+    #messaging-panel .msg-compose { padding: 0.5rem; gap: 0.4rem; }
+    #messaging-panel .msg-compose__input { min-width: 0; font-size: 16px; }
+    #messaging-panel .msg-compose__send { min-height: 44px; flex-shrink: 0; }
+    #messaging-panel .msg-icon-btn, #messaging-panel .msg-pill-btn,
+    #messaging-panel .msg-protocol-toggle__btn { min-height: 44px; }
+    .msg-modal { max-height: 85vh; max-height: 85dvh; }
+    .msg-modal__search { font-size: 16px; }
+}

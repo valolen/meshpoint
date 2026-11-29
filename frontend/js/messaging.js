@@ -58,6 +58,9 @@ class MessagingPanel {
 
         this._contacts = new MessagingContacts(listEl, (convo) => this._onConversationSelected(convo));
         this._chat = new MessagingChat(chatEl, (text, convo) => this._onSendMessage(text, convo));
+        chatEl.querySelector('.msg-chat__back').addEventListener('click', () => {
+            this._onConversationSelected(null);
+        });
 
         document.getElementById('msg-new-btn').addEventListener('click', () => {
             this._contacts.openContactPicker();
@@ -107,8 +110,10 @@ class MessagingPanel {
     }
 
     _onConversationSelected(convo) {
+        document.querySelector('#messaging-panel > .messaging')?.classList.toggle('messaging--thread', !!convo);
         if (!convo) {
             this._activeConvo = null;
+            this._contacts.setActive(null);
             this._chat.clearChat();
             return;
         }

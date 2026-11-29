@@ -10,6 +10,7 @@ class MessagingChat {
         this._conversation = null;
         this._messages = [];
         this._loading = false;
+        this._conversationGeneration = 0;
         this._allLoaded = false;
         this._lastDayKey = null;
         this._feedback = new Map();
@@ -17,6 +18,10 @@ class MessagingChat {
     }
 
     clearChat() {
+        this._conversationGeneration++;
+        this._loading = false;
+        this._input.blur();
+        this._input.value = '';
         this._closePaths?.();
         this._conversation = null;
         this._messages = [];
@@ -34,6 +39,9 @@ class MessagingChat {
     }
 
     setConversation(convo) {
+        this._conversationGeneration++;
+        this._loading = false;
+        if (this._conversation?.node_id !== convo.node_id) this._input.value = '';
         this._closePaths?.();
         this._conversation = convo;
         this._messages = [];
@@ -74,7 +82,7 @@ class MessagingChat {
         this._input.placeholder = isUnmapped
             ? "Can't reply: no matching local channel"
             : 'Type a message…';
-        if (!isUnmapped && !window.meshpointReadOnly) this._input.focus();
+        if (!isUnmapped && !window.meshpointReadOnly && !window.matchMedia('(max-width: 767px)').matches) this._input.focus();
         this._loadMessages();
     }
 
@@ -164,11 +172,13 @@ class MessagingChat {
     async _loadMessages() {
         if (!this._conversation || this._loading) return;
         this._loading = true;
+        const generation = this._conversationGeneration;
 
         try {
             const nodeId = encodeURIComponent(this._conversation.node_id);
             const res = await fetch(`/api/messages/conversation/${nodeId}?limit=50`);
             const messages = await res.json();
+            if (generation !== this._conversationGeneration) return;
             this._messages = messages;
 
             this._messagesEl.innerHTML = '';
@@ -187,7 +197,7 @@ class MessagingChat {
         } catch (e) {
             console.error('Failed to load messages:', e);
         } finally {
-            this._loading = false;
+            if (generation === this._conversationGeneration) this._loading = false;
         }
     }
 
@@ -305,6 +315,7 @@ class MessagingChat {
         this._container.classList.add('msg-chat', 'msg-chat--empty');
         this._container.innerHTML = `
             <div class="msg-chat__header">
+                <button class="msg-chat__back" type="button" aria-label="Back to conversations">‹</button>
                 <span class="msg-chat__avatar" aria-hidden="true"></span>
                 <div class="msg-chat__header-text">
                     <span class="msg-chat__name"></span>
@@ -517,6 +528,7 @@ class MessagingChat {
         if (!this._conversation || this._loading || this._allLoaded) return;
         if (this._messages.length === 0) return;
         this._loading = true;
+        const generation = this._conversationGeneration;
 
         try {
             const oldest = this._messages[0];
@@ -525,6 +537,7 @@ class MessagingChat {
                 `/api/messages/conversation/${nodeId}?limit=50&before=${oldest.timestamp}`
             );
             const older = await res.json();
+            if (generation !== this._conversationGeneration) return;
             if (older.length === 0) {
                 this._allLoaded = true;
                 return;
@@ -558,7 +571,7 @@ class MessagingChat {
         } catch (e) {
             console.error('Failed to load older messages:', e);
         } finally {
-            this._loading = false;
+            if (generation === this._conversationGeneration) this._loading = false;
         }
     }
 

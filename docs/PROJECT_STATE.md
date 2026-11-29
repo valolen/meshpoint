@@ -138,3 +138,7 @@ Mobile acceptance (2026-11-29, after commit 0fb5a3c): owner confirmed that Messa
 
 ### Client API text TX — source implementation
 Native TEXT_MESSAGE_APP submission through existing TxService, with separate opt-in MESHPOINT_CLIENT_TCP_TX=1 (trusted LAN only), generated on-air IDs, bounded client-ID correlation for incoming direct routing ACKs, duplicate suppression, QueueStatus and existing MessageRepository storage. No client-supplied RF source/nonce, arbitrary ports, config writes or traceroute TX accepted. Existing native TX duty checks remain in force. Focused test added; hardware validation and broadcast ACK semantics pending. Client hop limit currently uses configured TX hop limit. BLE and traceroute remain next steps.
+
+
+### Client API TX field checkpoint and traceroute extension
+Owner confirmed after deploying 1c65060: TCP/RX/TX focused tests passed; personal messages and private-channel messages work in MeshDeck. Separate ACK indicator and web message persistence not explicitly confirmed. Source extension adds native TRACEROUTE_APP requests via existing TxService.send_traceroute, including its existing MQTT bridge, with allocated RF ID correlated to client request ID before transmission. Empty route request only; rejects broadcast and injected route content. No change to native trace construction or relay. Client zero hop field uses configured default. Focused test added; actual MeshDeck trace and return route pending. Favorites and CLIENT_BASE remain planned separately.

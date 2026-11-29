@@ -68,7 +68,7 @@ class ClientSession:
         return msg
 
     async def send_packet(self, packet):
-        """Accept only native text TX, never trust client source or RF packet ID."""
+        """Accept native text or traceroute TX, never trust client RF packet ID."""
         self._expire_ids()
         client_id = packet.id
         local = self.tx_service.source_node_id
@@ -80,15 +80,26 @@ class ClientSession:
                 or destination in (0, local)
                 or not 0 <= packet.channel < min(8, len(names))
                 or not packet.HasField("decoded")
-                or packet.decoded.portnum != ports.PORTNUM_TEXT):
+                or packet.decoded.portnum not in (ports.PORTNUM_TEXT, ports.PORTNUM_TRACEROUTE)):
             return self.queue_status(client_id, False)
-        try:
-            text = packet.decoded.payload.decode("utf-8")
-        except UnicodeDecodeError:
-            return self.queue_status(client_id, False)
-        if not text.strip() or len(packet.decoded.payload) > 228:
-            return self.queue_status(client_id, False)
-        fingerprint = (destination, packet.channel, packet.decoded.payload, packet.want_ack)
+        port = packet.decoded.portnum
+        text = None
+        if port == ports.PORTNUM_TEXT:
+            try:
+                text = packet.decoded.payload.decode("utf-8")
+            except UnicodeDecodeError:
+                return self.queue_status(client_id, False)
+            if not text.strip() or len(packet.decoded.payload) > 228:
+                return self.queue_status(client_id, False)
+        else:
+            if destination == 0xffffffff or packet.hop_limit > 7:
+                return self.queue_status(client_id, False)
+            # Clients initiate an empty RouteDiscovery request. Never accept
+            # forged route contents or an inbound reply as a TX request.
+            if packet.decoded.payload or packet.decoded.request_id:
+                return self.queue_status(client_id, False)
+        fingerprint = (destination, packet.channel, port, packet.decoded.payload,
+                       packet.want_ack, packet.hop_limit)
         if client_id in self.recent:
             previous, success, _ = self.recent[client_id]
             return self.queue_status(client_id, previous == fingerprint and success)
@@ -98,15 +109,21 @@ class ClientSession:
         def allocated(number):
             nonlocal air_id
             air_id = number
-            self.pending[number] = (client_id, destination, time.monotonic())
+            self.pending[number] = (client_id, destination, port, time.monotonic())
 
         try:
-            result = await self.tx_service.send_text(
-                text=text, destination=destination, protocol="meshtastic",
-                channel=packet.channel, want_ack=packet.want_ack,
-                on_native_packet_id=allocated)
+            if port == ports.PORTNUM_TRACEROUTE:
+                result = await self.tx_service.send_traceroute(
+                    destination=destination, channel=packet.channel,
+                    hop_limit=packet.hop_limit or None,
+                    on_native_packet_id=allocated)
+            else:
+                result = await self.tx_service.send_text(
+                    text=text, destination=destination, protocol="meshtastic",
+                    channel=packet.channel, want_ack=packet.want_ack,
+                    on_native_packet_id=allocated)
         except Exception:
-            logger.exception("Client text TX failed")
+            logger.exception("Client packet TX failed")
             if air_id is not None:
                 self.pending.pop(air_id, None)
             return self.queue_status(client_id, False)
@@ -114,7 +131,7 @@ class ClientSession:
             self.pending.pop(air_id, None)
         self.recent[client_id] = (fingerprint, result.success, time.monotonic())
         self.recent.move_to_end(client_id)
-        if result.success and self.message_repo is not None:
+        if result.success and text is not None and self.message_repo is not None:
             try:
                 node_id = (f"broadcast:meshtastic:{packet.channel}"
                            if destination == 0xffffffff else f"{destination:08x}")
@@ -251,9 +268,13 @@ class ClientSession:
         request_id = int(payload.get("request_id", 0))
         self._expire_ids()
         pending = self.pending.get(request_id)
-        if pending and destination == local and port == ports.PORTNUM_ROUTING:
-            client_id, target, _ = pending
-            if target == 0xffffffff or int(packet.source_id.lstrip("!"), 16) == target:
+        if pending and destination == local:
+            client_id, target, original_port, _ = pending
+            valid_port = (port == ports.PORTNUM_ROUTING or
+                          (port == ports.PORTNUM_TRACEROUTE and
+                           original_port == ports.PORTNUM_TRACEROUTE))
+            if valid_port and (target == 0xffffffff or
+                               int(packet.source_id.lstrip("!"), 16) == target):
                 request_id = client_id
         out.decoded.request_id = request_id
         return msg

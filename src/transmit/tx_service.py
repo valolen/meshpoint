@@ -487,7 +487,8 @@ class TxService:
         self._mqtt_trace_publish = callback
 
     async def send_traceroute(
-        self, destination: str | int, channel: int = 0, hop_limit: int | None = None
+        self, destination: str | int, channel: int = 0, hop_limit: int | None = None,
+        *, on_native_packet_id=None,
     ) -> SendResult:
         """Initiate a native channel-encrypted Meshtastic traceroute."""
         if not self.meshtastic_enabled or self._wrapper is None:
@@ -510,6 +511,8 @@ class TxService:
             hop_limit = self._config.hop_limit if self._config else DEFAULT_HOP_LIMIT
         if not 0 <= hop_limit <= 7:
             return SendResult(success=False, protocol="meshtastic", error="Invalid hop limit")
+        if on_native_packet_id is not None:
+            on_native_packet_id(packet_id)
         packet_bytes = builder.build_traceroute_request(
             self._source_node_id, dest, packet_id,
             channel_key=channel_key, channel_hash=channel_hash,

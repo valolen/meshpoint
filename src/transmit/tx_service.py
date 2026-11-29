@@ -167,6 +167,8 @@ class TxService:
         channel: int = 0,
         want_ack: bool = False,
         echo_hash: int | None = None,
+        *,
+        on_native_packet_id=None,
     ) -> SendResult:
         """Send a text message over the specified protocol.
 
@@ -175,7 +177,8 @@ class TxService:
         """
         if protocol.lower() in ("meshtastic", "mt"):
             return await self._send_meshtastic(
-                text, destination, channel, want_ack, echo_hash
+                text, destination, channel, want_ack, echo_hash,
+                on_native_packet_id=on_native_packet_id,
             )
         elif protocol.lower() in ("meshcore", "mc"):
             return await self._send_meshcore(text, destination, channel)
@@ -294,12 +297,15 @@ class TxService:
         channel: int,
         want_ack: bool,
         echo_hash: int | None = None,
+        *,
+        on_native_packet_id=None,
     ) -> SendResult:
         """Transmit via USB stick when that stick last heard the dest, else SX1261."""
         dest_int = self._resolve_destination(destination, Protocol.MESHTASTIC)
 
         if (
-            self._config is not None
+            on_native_packet_id is None
+            and self._config is not None
             and self._config.enabled
             and dest_int != BROADCAST_ADDR_MT
         ):
@@ -341,6 +347,9 @@ class TxService:
             )
 
         if self._meshtasticd_tx is not None:
+            if on_native_packet_id is not None:
+                return SendResult(success=False, protocol="meshtastic",
+                                  error="Client TX requires native radio")
             return await self._meshtasticd_tx.send_text(
                 text, destination, channel, want_ack
             )
@@ -354,6 +363,8 @@ class TxService:
             )
 
         packet_id = self._next_packet_id()
+        if on_native_packet_id is not None:
+            on_native_packet_id(packet_id)
         channel_hash, channel_key = self._resolve_channel(channel)
         if echo_hash is not None:
             channel_hash = echo_hash

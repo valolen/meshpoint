@@ -1,11 +1,16 @@
-"""Shared read-only Meshtastic client configuration session."""
+"""Shared Meshtastic client configuration and native message session."""
 import base64
+import logging
+import time
+from collections import OrderedDict
 from datetime import datetime
 
 from src.models.packet import Protocol
 from src.decode import portnum_handlers as ports
 
 from meshtastic.protobuf import mesh_pb2
+
+logger = logging.getLogger(__name__)
 
 
 def enum_set(message, field, name):
@@ -34,12 +39,96 @@ def node_info(number, long_name, short_name, lat=None, lon=None, alt=None):
 
 
 class ClientSession:
-    def __init__(self, config, identity, pipeline, tx_service, channel_resolver=None):
+    def __init__(self, config, identity, pipeline, tx_service, channel_resolver=None,
+                 *, tx_enabled=False, message_repo=None):
         self.config = config
         self.identity = identity
         self.pipeline = pipeline
         self.tx_service = tx_service
         self.channel_resolver = channel_resolver
+        self.tx_enabled = tx_enabled
+        self.message_repo = message_repo
+        self.pending = OrderedDict()
+        self.recent = OrderedDict()
+
+    def _expire_ids(self):
+        cutoff = time.monotonic() - 600
+        for cache in (self.pending, self.recent):
+            while cache and (next(iter(cache.values()))[-1] < cutoff or len(cache) > 1024):
+                cache.popitem(last=False)
+
+    @staticmethod
+    def queue_status(client_id, success):
+        msg = mesh_pb2.FromRadio()
+        status = msg.queueStatus
+        status.mesh_packet_id = client_id
+        status.res = 0 if success else 1
+        status.free = 1
+        status.maxlen = 1
+        return msg
+
+    async def send_packet(self, packet):
+        """Accept only native text TX, never trust client source or RF packet ID."""
+        self._expire_ids()
+        client_id = packet.id
+        local = self.tx_service.source_node_id
+        destination = packet.to
+        names = [self.config.meshtastic.primary_channel_name,
+                 *self.config.meshtastic.channel_keys]
+        if (not self.tx_enabled or not client_id
+                or getattr(packet, "from") not in (0, local)
+                or destination in (0, local)
+                or not 0 <= packet.channel < min(8, len(names))
+                or not packet.HasField("decoded")
+                or packet.decoded.portnum != ports.PORTNUM_TEXT):
+            return self.queue_status(client_id, False)
+        try:
+            text = packet.decoded.payload.decode("utf-8")
+        except UnicodeDecodeError:
+            return self.queue_status(client_id, False)
+        if not text.strip() or len(packet.decoded.payload) > 228:
+            return self.queue_status(client_id, False)
+        fingerprint = (destination, packet.channel, packet.decoded.payload, packet.want_ack)
+        if client_id in self.recent:
+            previous, success, _ = self.recent[client_id]
+            return self.queue_status(client_id, previous == fingerprint and success)
+        self.recent[client_id] = (fingerprint, False, time.monotonic())
+        air_id = None
+
+        def allocated(number):
+            nonlocal air_id
+            air_id = number
+            self.pending[number] = (client_id, destination, time.monotonic())
+
+        try:
+            result = await self.tx_service.send_text(
+                text=text, destination=destination, protocol="meshtastic",
+                channel=packet.channel, want_ack=packet.want_ack,
+                on_native_packet_id=allocated)
+        except Exception:
+            logger.exception("Client text TX failed")
+            if air_id is not None:
+                self.pending.pop(air_id, None)
+            return self.queue_status(client_id, False)
+        if not result.success and air_id is not None:
+            self.pending.pop(air_id, None)
+        self.recent[client_id] = (fingerprint, result.success, time.monotonic())
+        self.recent.move_to_end(client_id)
+        if result.success and self.message_repo is not None:
+            try:
+                node_id = (f"broadcast:meshtastic:{packet.channel}"
+                           if destination == 0xffffffff else f"{destination:08x}")
+                node = (None if destination == 0xffffffff else
+                        await self.pipeline.node_repo.get_by_id(node_id))
+                name = (names[packet.channel] if destination == 0xffffffff else
+                        (node.display_name if node else "!" + node_id))
+                await self.message_repo.save_sent(
+                    text=text, node_id=node_id, node_name=name,
+                    protocol="meshtastic", channel=packet.channel,
+                    packet_id=result.packet_id, status=result.status)
+            except Exception:
+                logger.exception("Client text sent, but message storage failed")
+        return self.queue_status(client_id, result.success)
 
     async def responses(self, request):
         if request.WhichOneof("payload_variant") != "want_config_id":
@@ -121,7 +210,7 @@ class ClientSession:
             return None
         payload = packet.decoded_payload or {}
         port = getattr(ports, "PORTNUM_" + packet.packet_type.name, None)
-        if port is None or packet.raw_app_payload is None:
+        if port is None or (packet.raw_app_payload is None and port != ports.PORTNUM_ROUTING):
             return None
         destination = int(packet.destination_id.lstrip("!"), 16)
         local = self.tx_service.source_node_id
@@ -158,6 +247,13 @@ class ClientSession:
             if packet.signal.snr is not None:
                 out.rx_snr = packet.signal.snr
         out.decoded.portnum = port
-        out.decoded.payload = packet.raw_app_payload
-        out.decoded.request_id = int(payload.get("request_id", 0))
+        out.decoded.payload = packet.raw_app_payload or b""
+        request_id = int(payload.get("request_id", 0))
+        self._expire_ids()
+        pending = self.pending.get(request_id)
+        if pending and destination == local and port == ports.PORTNUM_ROUTING:
+            client_id, target, _ = pending
+            if target == 0xffffffff or int(packet.source_id.lstrip("!"), 16) == target:
+                request_id = client_id
+        out.decoded.request_id = request_id
         return msg

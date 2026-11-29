@@ -1,6 +1,7 @@
 """Shared Meshtastic client configuration and native message session."""
 import base64
 import logging
+import math
 import time
 from collections import OrderedDict
 from datetime import datetime
@@ -278,6 +279,25 @@ class ClientSession:
                                int(packet.source_id.lstrip("!"), 16) == target):
                 request_id = client_id
         out.decoded.request_id = request_id
+        # At the receiving endpoint, firmware normally adds the measured
+        # final-hop SNR to the return route. Do this only on our API copy.
+        if (port == ports.PORTNUM_TRACEROUTE and destination == local
+                and request_id and packet.signal is not None
+                and packet.signal.snr is not None
+                and packet.capture_source != "mqtt"
+                and not packet.via_mqtt
+                and math.isfinite(packet.signal.snr)):
+            try:
+                route = mesh_pb2.RouteDiscovery.FromString(out.decoded.payload)
+                # Exactly one missing sample: never guess intermediate hops
+                # or append twice if the capture source already completed it.
+                encoded = round(packet.signal.snr * 4)
+                if (len(route.snr_back) == len(route.route_back)
+                        and -127 <= encoded <= 127):
+                    route.snr_back.append(encoded)
+                    out.decoded.payload = route.SerializeToString()
+            except Exception:
+                logger.debug("Unable to complete client trace SNR", exc_info=True)
         # The concentrator intentionally retains alternative RF return paths.
         # A standard client expects one result per trace request, however.
         # Suppress extra copies here only, after validating routing/correlation.

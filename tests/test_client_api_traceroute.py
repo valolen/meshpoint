@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from meshtastic.protobuf import mesh_pb2
 from src.client_api.session import ClientSession
 from src.models.packet import Packet, PacketType, Protocol
+from src.models.signal import SignalMetrics
 
 
 def test_client_api_traceroute():
@@ -47,3 +48,41 @@ def test_client_api_traceroute():
         assert (await session.send_packet(packet)).queueStatus.res != 0
         assert len(calls) == 1
     asyncio.run(run())
+
+
+def test_client_api_traceroute_final_snr():
+    cfg = SimpleNamespace(meshtastic=SimpleNamespace(
+        primary_channel_name="LongFast", channel_keys={}))
+    session = ClientSession(cfg, None, None,
+        SimpleNamespace(source_node_id=123), SimpleNamespace(lookup=lambda _: 0))
+    route = mesh_pb2.RouteDiscovery()
+    route.snr_towards.append(26)
+    original = route.SerializeToString()
+    packet = Packet(packet_id="00000043", source_id="000001c8",
+        destination_id="0000007b", protocol=Protocol.MESHTASTIC,
+        packet_type=PacketType.TRACEROUTE, decoded_payload={"request_id": 42},
+        raw_app_payload=original, decrypted=True, capture_source="concentrator",
+        signal=SignalMetrics(frequency_mhz=869.525, spreading_factor=11,
+                             bandwidth_khz=250, snr=-13.25))
+    result = session.packet_response(packet)
+    decoded = mesh_pb2.RouteDiscovery.FromString(result.packet.decoded.payload)
+    assert list(decoded.snr_back) == [-53]
+    assert list(decoded.snr_towards) == [26]
+    assert packet.raw_app_payload == original
+    route.route_back.append(789)
+    route.snr_back.append(12)
+    packet.raw_app_payload = route.SerializeToString()
+    packet.decoded_payload["request_id"] = 43
+    result = session.packet_response(packet)
+    assert list(mesh_pb2.RouteDiscovery.FromString(
+        result.packet.decoded.payload).snr_back) == [12, -53]
+    route.snr_back.append(-53)
+    packet.raw_app_payload = route.SerializeToString()
+    packet.decoded_payload["request_id"] = 44
+    result = session.packet_response(packet)
+    assert result.packet.decoded.payload == packet.raw_app_payload
+    packet.raw_app_payload = original
+    packet.decoded_payload["request_id"] = 45
+    packet.capture_source = "mqtt"
+    result = session.packet_response(packet)
+    assert result.packet.decoded.payload == original

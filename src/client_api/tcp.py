@@ -1,0 +1,86 @@
+"""Meshtastic stream framing and read-only TCP listener."""
+import asyncio
+import ipaddress
+import logging
+import os
+
+from meshtastic.protobuf import mesh_pb2
+from src.client_api.session import ClientSession
+
+logger = logging.getLogger(__name__)
+MAGIC = b"\x94\xc3"
+MAX_FRAME = 512
+
+
+def frame(message):
+    data = message.SerializeToString()
+    if len(data) > MAX_FRAME:
+        raise ValueError("Meshtastic frame too large")
+    return MAGIC + len(data).to_bytes(2, "big") + data
+
+
+async def read_frame(reader):
+    while True:
+        if await reader.readexactly(1) != MAGIC[:1]:
+            continue
+        if await reader.readexactly(1) == MAGIC[1:]:
+            break
+    length = int.from_bytes(await reader.readexactly(2), "big")
+    if length > MAX_FRAME:
+        raise ValueError("Meshtastic frame too large")
+    return mesh_pb2.ToRadio.FromString(await reader.readexactly(length))
+
+
+class TCPServer:
+    def __init__(self, session):
+        self.session = session
+        self.server = None
+        self.clients = set()
+
+    async def handle(self, reader, writer):
+        peer = writer.get_extra_info("peername")
+        try:
+            address = ipaddress.ip_address(peer[0])
+            if not (address.is_loopback or any(address in net for net in (
+                ipaddress.ip_network("10.0.0.0/8"),
+                ipaddress.ip_network("172.16.0.0/12"),
+                ipaddress.ip_network("192.168.0.0/16"),
+            ))):
+                return
+            if len(self.clients) >= 4:
+                return
+            self.clients.add(writer)
+            while True:
+                request = await asyncio.wait_for(read_frame(reader), 300)
+                if request.WhichOneof("payload_variant") == "disconnect":
+                    break
+                async for response in self.session.responses(request):
+                    writer.write(frame(response))
+                    await asyncio.wait_for(writer.drain(), 10)
+        except (asyncio.IncompleteReadError, ConnectionError, asyncio.TimeoutError):
+            pass
+        except Exception:
+            logger.exception("Meshtastic TCP session failed")
+        finally:
+            self.clients.discard(writer)
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except ConnectionError:
+                pass
+
+    async def stop(self):
+        self.server.close()
+        await self.server.wait_closed()
+        for writer in list(self.clients):
+            writer.close()
+
+
+async def start_client_api(config, identity, pipeline, tx_service):
+    if tx_service is None or os.getenv("MESHPOINT_CLIENT_TCP", "0") != "1":
+        return None
+    service = TCPServer(ClientSession(config, identity, pipeline, tx_service))
+    service.server = await asyncio.start_server(
+        service.handle, os.getenv("MESHPOINT_CLIENT_TCP_HOST", "0.0.0.0"), 4403)
+    logger.info("Meshtastic read-only TCP API listening on port 4403")
+    return service

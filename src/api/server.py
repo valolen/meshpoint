@@ -340,7 +340,17 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         logger.info("Meshpoint started -- listening for packets")
         from src.radio.pimesh_runtime import publish_readiness
         radio_health = asyncio.create_task(publish_readiness(config, pipeline))
-        yield
+        client_api = None
+        try:
+            from src.client_api.tcp import start_client_api
+            client_api = await start_client_api(config, identity, pipeline, tx_service)
+        except Exception:
+            logger.exception("Meshtastic client API unavailable")
+        try:
+            yield
+        finally:
+            if client_api is not None:
+                await client_api.stop()
         radio_health.cancel()
         await asyncio.gather(radio_health, return_exceptions=True)
         if _spectral_scan_service is not None:

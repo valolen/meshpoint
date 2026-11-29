@@ -55,14 +55,41 @@ class NodeMap {
         const overlays = { 'Coverage samples': this._coverageLayer, 'Topology': this._topologyLayer, 'Meshpoint Names': this._deviceNames, 'Node Names': this._nodeNames };
         const legend = L.control({position:'bottomleft'});
         legend.onAdd = () => {
-            const el = L.DomUtil.create('div');
+            const el = L.DomUtil.create('div', 'axon-map-legend');
             el.style.cssText = 'background:#172231;color:#aabbd0;border:1px solid #35465d;border-radius:6px;padding:8px 10px;font-size:11px;line-height:1.6';
             el.innerHTML = '<strong>LEGEND</strong><br><span style="color:#00e5a0">●</span> Meshpoint<br><span style="color:#00d5c7">●</span> Meshtastic<br><span style="color:#a78bfa">◆</span> MeshCore<br><span style="color:#778395">●</span> Not heard in 2h<br>↔ Router / repeater<br>⌖ Tracker · ◇ Sensor<br>● Client / other<br><strong>Coverage samples</strong><br><span style="color:#00e5a0">○</span> ≥ −90 dBm<br><span style="color:#eab308">○</span> −110 to −90 dBm<br><span style="color:#ef4444">○</span> Below −110 dBm';
+            const body = L.DomUtil.create('div', 'axon-map-legend-body');
+            body.innerHTML = el.innerHTML;
+            el.replaceChildren();
+            const toggle = L.DomUtil.create('button', 'axon-map-legend-toggle', el);
+            toggle.type = 'button';
+            toggle.textContent = 'Legend';
+            toggle.setAttribute('aria-expanded', 'false');
+            el.appendChild(body);
+            toggle.addEventListener('click', () => {
+                const open = el.classList.toggle('axon-map-legend--open');
+                toggle.setAttribute('aria-expanded', String(open));
+            });
             L.DomEvent.disableClickPropagation(el);
+            L.DomEvent.disableScrollPropagation(el);
             return el;
         };
         legend.addTo(this._map);
-        L.control.layers(null, overlays, { position: 'topright', collapsed: false }).addTo(this._map);
+        const phoneLayout = window.matchMedia('(max-width: 767px)');
+        const layerControl = L.control.layers(null, overlays, {
+            position: 'topright', collapsed: phoneLayout.matches,
+        }).addTo(this._map);
+        // Recreate only the controls on orientation/breakpoint changes,
+        // preserving the actual overlay layers and their checked state.
+        let currentLayerControl = layerControl;
+        phoneLayout.addEventListener('change', () => {
+            currentLayerControl.remove();
+            currentLayerControl = L.control.layers(null, overlays, {
+                position: 'topright', collapsed: phoneLayout.matches,
+            }).addTo(this._map);
+            legend.getContainer()?.classList.remove('axon-map-legend--open');
+            legend.getContainer()?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+        });
 
         this._map.on('overlayadd', (e) => {
             if (e.layer === this._topologyLayer) {

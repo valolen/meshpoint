@@ -112,12 +112,13 @@
         min-height: 0;
     }
     .app, .app[data-sidebar] { grid-template-columns: minmax(0, 1fr); }
-    .app__content { padding-top: 3rem; }
+    .app__content { padding-top: 0; }
     .app__content > .topbar {
         min-width: 0;
         flex-wrap: wrap;
         gap: 0.35rem;
-        padding: 0.35rem 0.5rem;
+        padding: 0.35rem 0.5rem 0.35rem 3.5rem;
+        min-height: 48px;
     }
     .app__content > .topbar .topbar__group { min-width: 0; max-width: 100%; }
     .app__content > .topbar .topbar-actions { flex-wrap: wrap; }
@@ -170,4 +171,23 @@
     .nd-close, .nd-header__favorite { min-width: 44px; }
     .nd-actions { flex-wrap: wrap; }
     .nd-row__value { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+}
+
+/* AXON phone map controls: preserve full desktop legend and layer list. */
+.axon-map-legend-toggle { display: none; }
+@media (max-width: 767px) {
+    .sidebar__hamburger { top: 0.3rem; left: 0.45rem; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+    #map .axon-map-legend-toggle {
+        display: block; min-height: 40px; padding: 0.4rem 0.65rem;
+        border: 0; background: transparent; color: inherit;
+        font: inherit; font-weight: 700; cursor: pointer;
+    }
+    #map .axon-map-legend:not(.axon-map-legend--open) .axon-map-legend-body { display: none; }
+    #map .axon-map-legend { padding: 0 !important; max-width: 70vw; }
+    #map .axon-map-legend-body { padding: 0 10px 8px; max-height: 38dvh; overflow-y: auto; }
+    #map .leaflet-control-layers-toggle { width: 44px; height: 44px; }
+    #map .leaflet-control-layers-expanded { max-width: 75vw; max-height: 40dvh; overflow-y: auto; }
+    #map .leaflet-control-layers label { min-height: 32px; display: flex; align-items: center; }
+    #map .leaflet-control-zoom a { width: 36px; height: 36px; line-height: 36px; }
+    #map .leaflet-control { -webkit-user-select: none; user-select: none; }
 }

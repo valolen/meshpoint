@@ -1,0 +1,116 @@
+# AXON / Bobcat — PROJECT_STATE
+
+Updated: 2026-11-29. Living handover for the Bobcat ("Бобик") project.
+Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
+
+## 1. Working rules and source of truth
+- Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
+- All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
+- Source baseline inspected for this handover: c791c50b98100a67f0eb3bd1d4689d14cd84e0d3 (compact Msg Map Trace actions).
+- GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
+- Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
+- Mark features as source-implemented, field-tested, or planned; distinguish test results from assumptions. Keep this document current after each meaningful milestone, including latest deployment/test results and next task.
+- This is a public repository: no PSKs, API tokens, passwords, private coordinates, local databases, raw private packet contents or identity private keys. Local host addressing and individual device identifiers should be obtained from the owner/current host rather than published here.
+
+## 2. Objective and hardware
+Repurpose cheap Helium-era Bobcat Miner 300 units as AXON Meshtastic base stations, native RF transceivers, local network monitors, MQTT bridges and passive LoRaWAN monitors. Prefer local-first architecture, protocol isolation and independent multi-site operation. Native SX1302 operation does not require an external SX1262.
+- Primary unit: Bobcat Miner 300 G295 (29X), Rockchip RK3566 aarch64, SX1302 concentrator; G295 guide lists 2 GB RAM and 64 GB eMMC. Wi-Fi and Ethernet available.
+- First unit cost EUR 20; second unit purchased EUR 27 including delivery. Second unit deployment and radio tests are not yet confirmed.
+- Hostname bobcat-29x; recorded OS Armbian-unofficial 26.02 rolling, Debian 12 bookworm, kernel 6.18.4-current-rockchip64. Local timezone Europe/Vilnius.
+- SPI devices /dev/spidev5.0 and /dev/spidev5.1; concentrator on 5.0. Overlay spi5-m1. G295 GPIO 149 reset, 147 TX amplifier rail. Do not apply G285 wiring recipe to G295.
+- G295 installation details: [BOBCAT-300.md](BOBCAT-300.md). The guide's upstream clone/update instructions must be adapted to AXON branch, not main.
+- Keep linux-image-current-rockchip64, linux-dtb-current-rockchip64 and linux-u-boot-bobcat-29x-current held. Avoid generic apt upgrade and installer distro upgrades; preserve board-specific systemd drop-ins and SPI/GPIO preparation.
+- Service meshpoint; install directory /opt/meshpoint, virtualenv /opt/meshpoint/venv, local configuration config/local.yaml. Web dashboard default port 8080.
+- Setup wizard initially did not detect LoRa hardware; manual host/SPI preparation and libloragw HAL compilation were needed. Native SX1302 RX/TX subsequently worked. Fully automatic installation is not validated.
+- Local node short name AXM1. Meshtastic region EU_868, active LongFast preset. Identity and coordinates configured locally. MeshRadar registration and MQTT configured.
+- A meshtasticd installation was also explored via scripts/install_meshtasticd.sh with /etc/meshtasticd/config.yaml; do not assume it is the active native concentrator backend or that two services can safely own the same SPI hardware.
+
+## 3. Native radio and multichannel
+LongFast native TX/RX field-tested. HAL Meshtastic sync word 0x2B; active profile 869.525 MHz SF11 BW250. The original experimental private-sync multichannel plan documented in README:
+| IF | RF | MHz | BW kHz | SF |
+|---|---|---:|---:|---|
+| 0 | 0 | 869.4625 | 125 | multi |
+| 1 | 0 | 869.5875 | 125 | multi |
+| 2 | 1 | 867.9 | 125 | multi |
+| 3 | 1 | 868.1 | 125 | multi |
+| 4 | 1 | 868.3 | 125 | multi |
+| 5 | 1 | 868.5 | 125 | multi |
+| 6 | 1 | 868.7 | 125 | multi |
+| 7 | 0 | 869.0 | 125 | multi |
+| 8 | 0 | 869.525 | 250 | 11 |
+RF centers 869.525 and 868.300 MHz. Original opt-in environment MESHPOINT_MULTICHANNEL_RX=1, MESHPOINT_MULTISF_MASK=0xFE, MESHPOINT_DEBUG_RX=1. These are historical documented settings, not a guarantee of current effective configuration. The subsequent passive public-sync LoRaWAN mode is distinct; check live config/source before changing modes or assuming simultaneous reception. Additional IF private-sync detections were initially CRC failures, not identified traffic. Native TX uses active profile, not arbitrary independent service channels. Observe spectrum, power and duty-cycle rules.
+Off-profile observations stay local; do not feed active mesh relay, MQTT, node updates or upstream.
+
+## 4. Meshtastic, MQTT and privacy
+Verified field work per AXON README dated 2026-11-27:
+- Native RF TX/RX, private-channel messaging, public MQTT POSITION interoperability, direct/multihop native RF traceroute, private RF/MQTT traceroute bridging, local MQTT traceroute delivery.
+- Per-channel Uplink, Downlink and own POSITION precision under Configuration > Channels; Save Channels persists channel and MQTT settings. Restart for MQTT policy changes. Global MQTT enable is separate.
+- MQTT root msh, example region EU_868/LT. Downlink subscribes to msh/<region>/2/e/<channel>/+ for explicitly enabled channels. Validate envelope, channel/key; reject retained, own and looped messages; bounded queue and recent source/packet-ID cache; duty-cycle limited native RF.
+- Foreign RF uplink requires OK_TO_MQTT; private eligible traffic preserves original ciphertext/source/packet ID. No private plaintext JSON or Home Assistant mirror. Eligible private traffic includes broadcast TEXT/POSITION/NODEINFO/TELEMETRY and channel-encrypted directed TRACEROUTE/ROUTING.
+- Public own position precision capped at 15 bits; private 1–32 bits; 0 disables output. Private own positions generated independently, unique IDs, directly to MQTT. 32-bit publish accepted locally; independent receipt not yet verified. Official MapReport precision separate.
+- Locally addressed MQTT packets delivered/stored locally with capture source mqtt, no fabricated RF metrics, no unnecessary RF retransmission. Own private traceroute sends original encrypted probe to MQTT as well as native RF attempt; echo suppression.
+- MeshRadar allowlist separate from MQTT: Configuration > Advanced > MeshRadar public channels, default LongFast. Upstream requires native concentrator, broadcast, successful default public-key decode and matching allowed channel hash; private/unknown/direct/ambiguous excluded. Public-only packet statistics separate from local mixed roster. Remote log retrieval and remote apply-update handlers disabled. Device registration/basic heartbeat and official MQTT MapReport are separate paths.
+- Private-channel exclusion and public text delivery field-tested. AES-CTR is not authenticated encryption; successful decoding/hash match is not sender authentication. Local MQTT client acceptance is not end-to-end delivery.
+- Open: decoded-envelope downlink, general directed TEXT/PKI MQTT, shared RF/MQTT dedup, ACK/retry and public downlink interoperability, ongoing privacy validation.
+
+## 5. Traceroute, NodeDB, frontend and map
+- Local SQLite NodeDB, web UI, MQTT, MeshRadar reported operational on Bobcat. Store true received coding rate, unknown for older captures; prefer actual RF observations for node signal display.
+- Native traceroute channel selectable, hop limit 0–7; matches source/destination/request ID; forward/return routes, per-hop SNR (quarter dB converted to dB), unknown-hop placeholders, capture source, elapsed time including polling; searchable node drawer history including origin/target/transit.
+- Dashboard: resizable map/node panel, local-node indicator, direct-hop display, packet-column filters, sender/relay filters, improved messaging layout. Map: node markers/names, stale styling, toggle topology and experimental coverage samples. Topology based on recent traceroute/neighbor observations, not proof of actual coverage. Mixed RF/MQTT attribution still needs tests.
+- Latest source change 2026-11-29: compact **Msg | Map | Trace** quick actions directly on node cards, owner chose second compact layout. Icons and three equal columns. Message opens existing messaging; Map centers on known position; Trace uses existing traceroute. Map disabled if no position; Msg disabled for local node; Trace limited to remote Meshtastic 8-hex node ID. Clicks stop propagation so they don't open drawer. Existing detailed drawer remains. Files frontend/css/node_cards.css, frontend/js/app.js, frontend/js/node_cards.js. Commit c791c50. Browser/deployment validation not yet recorded.
+- Documented API endpoints:
+  - POST /api/messages/traceroute/{destination}?channel=1&hop_limit=4
+  - GET /api/messages/channels
+  - GET /api/packets/traceroutes/{node_id}?limit=10&offset=0
+  - GET /api/analytics/topology?hours=24
+  - PUT /api/config/channels/mqtt
+  - PUT /api/config/upstream/channels
+
+## 6. Passive LoRaWAN RF monitor — working on hardware
+New local-only passive monitor after the README's 2026-11-27 status. Screenshot from owner 2026-11-29 shows real captured frames, not synthetic test data. Public sync 0x34; CRC accepted by radio. Do not confuse this monitor with an active LoRaWAN gateway/network server or with Meshtastic MQTT. No LoRaWAN TX, forwarding, MQTT or MeshRadar export in this passive path. Simultaneous private/public sync reception is not established by this screenshot.
+- Source: src/decode/lorawan.py, src/decode/lorawan_networks.py, src/models/packet.py (Protocol.LORAWAN and RawCapture.if_chain).
+- Local lorawan_frames table stores timestamp, IF, frequency, SF, BW, coding rate, RSSI, SNR, frame type, header JSON and raw payload. Periodic prune: 7 days or 20,000 retained frames. UI recent frames limited to latest 100.
+- Decode visible structural headers only: join_request (JoinEUI, DevEUI, DevNonce), join_accept (opaque), data uplink/downlink (DevAddr, FCnt16, FOpts length, FPort if present, encrypted payload size), rejoin types, proprietary/unknown. Malformed structures become unknown. MIC not verified; application payload and join accept not decrypted. CRC_OK is not authentication.
+- Device table aggregates observed DevEUI and DevAddr separately, first/last heard within retained data, frame counts, up/down/join counts, latest RSSI/SNR, frequency set and FPorts. No inferred DevEUI–DevAddr association, no verified unique physical device count, no location inferred. A join_accept has no exposed device identifier in this parser.
+- Network / NetID labels from selected public DevAddr allocations, not authenticated operator identities. Registry includes Helium Foundation 00003C (78000000–79FFFFFF), Minol ZENNER Connect, Amazon, Semtech, SoftBank, Tektelic, Digita and Netmore. Unknown prefixes remain unknown.
+- Screenshot checkpoint: 61 retained frames: 15 confirmed_up, 25 join_accept, 16 join_request, 5 unconfirmed_down; 11 observed identifiers (5 DevAddr, 6 DevEUI). All five displayed DevAddr match Helium allocation. All shown frames SF12/BW125/CR4/5. Uplink FPort 192. RSSI approximately -102 to -117 dBm; minimum displayed SNR -22.8 dB. Frequencies observed include 867.9, 868.1, 868.3, 868.5 and 868.7 MHz; consult live data for full channel list. Repeated joins are observations, not proof of device faults or identity relationships.
+- Tests on Bobcat passed after pull:
+  cd /opt/meshpoint && venv/bin/python -c 'import runpy; t=runpy.run_path("tests/test_lorawan_devices.py"); [(f(), print(n, "OK")) for n,f in t.items() if n.startswith("test_")]'
+  test_identifiers_are_separate_and_retained_frames_aggregated OK
+  test_network_prefix_matches OK
+- Do not overinterpret RF capture direction as proof of the sender's location or network ownership. Further validation of mode switching, long-term capture and multi-concentrator operation remains useful.
+
+## 7. Meshtastic client API / BLE / TCP — incomplete
+Goal: connect standard Meshtastic iOS app directly to AXM1 via BLE and/or TCP port 4403, not simply access the web dashboard. Keep using axon-multichannel. BlueZ installed; hci0 reported BLE Central/Peripheral capability. nRF Connect on iPhone saw AXON-AXM1 and connected; GATT generic services 1800, 1801, 180A were observed. This does not demonstrate Meshtastic-specific GATT services or successful app handshake.
+Earlier discussion referred to PipelineCoordinator in server.py (exact current source path must be located in repo; src/server.py did not exist in this inspection). Need locate actual implementation and inspect before continuing. Full client protocol framing, configuration handshake, NodeDB/events, message send/receive, reconnect and interoperability need verification. Do not claim iOS app compatibility until tested.
+
+## 8. Safe operational workflow
+Read-only checks, one at a time as needed:
+    cd /opt/meshpoint && git status --short --branch
+    cd /opt/meshpoint && git log -1 --oneline
+    systemctl status meshpoint --no-pager
+    systemctl cat meshpoint
+    journalctl -u meshpoint -n 100 --no-pager
+    ls -l /dev/spidev*
+    apt-mark showhold
+Before changing software, check branch/origin and local modifications, back up configuration, identity and SQLite securely, keep board overrides. Do not blindly rerun install.sh. Source-only update:
+    cd /opt/meshpoint && git pull --ff-only origin axon-multichannel
+    cd /opt/meshpoint && venv/bin/python -m compileall -q src
+    sudo systemctl restart meshpoint
+Restart only when runtime code/config changes require it; documentation-only commits do not require restart. Hard-refresh browser after frontend changes. For HAL changes, inspect build requirements separately. Review logs and test real RF both ways after radio changes.
+Existing focused 29-test suite for private position/broadcaster/resolver/MQTT passed before later downlink changes; not a current full regression suite. Separate local diagnostic monitor reported deployed, not supported installer component.
+
+## 9. Next work / roadmap
+1. Verify current Bobcat deployed commit, inspect quick actions in browser, verify Msg/Map/Trace and drawer behavior (no evidence of post-commit deployment yet).
+2. Continue passive LoRaWAN monitoring and validate independent protocol paths, retention and classification; preserve local-only privacy.
+3. Bring up second Bobcat using reproducible G295 procedure, then controlled extra IF and multi-site tests. Check actual board revision first.
+4. Resume TCP 4403 and BLE compatibility with standard Meshtastic app; verify with real iPhone.
+5. Improve shared RF/MQTT dedup, ACK/retry, mixed traceroutes and public downlink. Explore authenticated inter-concentrator service channel and unified private multi-site mapping. These are open goals, not delivered features.
+Priority can be changed by owner; this ordering is a handover suggestion, not an agreed release schedule.
+
+## 10. References and limitations of this handover
+- [AXON README](../README.md): architecture, RF plan, MQTT/privacy details and field tests as of 2026-11-27.
+- [Bobcat install guide](BOBCAT-300.md): board preparation and revision-specific notes.
+- [LoRaWAN parser](../src/decode/lorawan.py), [allocation registry](../src/decode/lorawan_networks.py), [device tests](../tests/test_lorawan_devices.py).
+- Milestone tags axon-traceroute-v1, axon-map-topology-v1, axon-radar-privacy-v1.
+- Owner's earlier installation/development chat, pasted Bobcat test output and 2026-11-29 monitor screenshot are the basis for field notes. Some older details are from retained conversation summaries, not complete logs. Live SSH access, actual current config, exact current HAL mode, second unit and complete test suite were not inspected for this document. Never fill these gaps by guessing.

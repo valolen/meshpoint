@@ -100,3 +100,74 @@
     .msg-chat__header { padding: 0.5rem 0.75rem; }
     .msg-chat__messages { padding: 0.6rem; }
 }
+
+
+/* AXON mobile dashboard, stage 1. Keep desktop rules untouched. */
+@media (max-width: 767px) {
+    html, body, .app, .app__content {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        min-width: 0;
+        min-height: 0;
+    }
+    .app, .app[data-sidebar] { grid-template-columns: minmax(0, 1fr); }
+    .app__content { padding-top: 3rem; }
+    .app__content > .topbar {
+        min-width: 0;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        padding: 0.35rem 0.5rem;
+    }
+    .app__content > .topbar .topbar__group { min-width: 0; max-width: 100%; }
+    .app__content > .topbar .topbar-actions { flex-wrap: wrap; }
+    .dashboard {
+        height: auto;
+        padding: 0.5rem;
+        min-width: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+    .dashboard__stats {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(2, auto);
+        grid-auto-columns: minmax(112px, 1fr);
+        overflow-x: auto;
+        gap: 0.35rem;
+        padding-bottom: 0.25rem;
+    }
+    .dashboard .stat-card { min-width: 0; padding: 0.45rem 0.5rem; }
+    .dashboard .stat-card__label,
+    .dashboard .stat-card__sub { white-space: normal; overflow-wrap: anywhere; }
+    .dashboard .stat-card__value { font-size: 1.05rem; white-space: normal; overflow-wrap: anywhere; }
+    .dashboard__main { grid-template-columns: minmax(0, 1fr); }
+    .dashboard__main > section, .dashboard__feed,
+    .dashboard .panel, .dashboard .panel__body { min-width: 0; min-height: 0; }
+    .dashboard__map { height: 360px; height: clamp(280px, 48dvh, 500px); min-height: 0; }
+    .dashboard__map #map { height: auto; flex: 1 1 0; }
+    .dashboard__side { height: 440px; height: clamp(340px, 65dvh, 560px); max-height: none; }
+    .dashboard__feed { height: 300px; }
+    .dashboard .panel__header { gap: 0.5rem; flex-wrap: wrap; }
+    .dashboard .node-search { width: min(65%, 220px); font-size: 16px; min-height: 40px; }
+    .dashboard .nc-controls__sort { font-size: 16px; min-height: 40px; max-width: 100%; }
+    .dashboard .nc-controls__filter { flex-wrap: wrap; margin-left: 0; }
+    .dashboard .nc-pill, .dashboard .nc-action { min-height: 44px; font-size: 0.75rem; }
+    .dashboard .nc-pill--star { min-width: 44px; }
+    .dashboard .nc-card { padding: 0.65rem; }
+    .dashboard .nc-action svg { width: 16px; height: 16px; }
+    .dashboard__feed .panel__body { overflow: auto; }
+    .dashboard__feed .packet-table { width: max-content; min-width: 100%; font-size: 0.75rem; }
+    /* Restore all columns on phones; scroll the feed, never the whole page. */
+    .dashboard__feed .packet-table th:nth-child(n),
+    .dashboard__feed .packet-table td:nth-child(n) { display: table-cell; }
+    .dashboard__feed .packet-table td { padding: 0.6rem 0.5rem; }
+    .nd-drawer { width: 100%; max-width: 100%; height: 100vh; height: 100dvh; }
+    .nd-body { min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+    .nd-close, .nd-header__favorite, .nd-action-btn { min-height: 44px; }
+    .nd-close, .nd-header__favorite { min-width: 44px; }
+    .nd-actions { flex-wrap: wrap; }
+    .nd-row__value { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+}

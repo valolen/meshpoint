@@ -121,7 +121,9 @@ def summarize_devices(rows) -> list[dict]:
             d["frequencies"].add(row["frequency_mhz"])
         if h.get("fport") is not None:
             d["ports"].add(h["fport"])
+    from src.decode.lorawan_networks import lookup_network
     for d in devices.values():
+        d.update(lookup_network(d["identifier"] if d["kind"] == "DevAddr" else ""))
         d["frequencies"] = sorted(d["frequencies"])
         d["ports"] = sorted(d["ports"])
     return sorted(devices.values(), key=lambda d: d["last_heard"], reverse=True)

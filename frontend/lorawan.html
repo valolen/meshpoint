@@ -9,9 +9,9 @@
 <p>Local RF observations only. Public sync 0x34, CRC accepted by the radio. Headers are not authenticated; MIC and application payload are not decrypted. No MQTT, forwarding or MeshRadar export.</p>
 <div id="status" role="status">Loading…</div><div class="cards" id="counts"></div>
 <h2>LoRaWAN Devices</h2>
-<p>Observed identifiers in retained frames. DevEUI and DevAddr are counted separately; no inferred association or verified identity. Signal values are from the latest observed frame, including downlinks.</p>
+<p>Observed identifiers in retained frames. DevEUI and DevAddr are counted separately; no inferred association or verified identity. Network labels are prefix matches against selected public allocations, not authenticated operator identities. Signal values are from the latest observed frame, including downlinks.</p>
 <div id="device-status" role="status"></div>
-<div class="tablewrap"><table><thead><tr><th>Identifier type</th><th>Identifier</th><th>First heard</th><th>Last heard</th><th>Frames</th><th>Uplink</th><th>Downlink</th><th>Join / rejoin</th><th>RSSI</th><th>SNR</th><th>MHz</th><th>FPort</th></tr></thead><tbody id="devices"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Identifier type</th><th>Identifier</th><th>Network / NetID</th><th>First heard</th><th>Last heard</th><th>Frames</th><th>Uplink</th><th>Downlink</th><th>Join / rejoin</th><th>RSSI</th><th>SNR</th><th>MHz</th><th>FPort</th></tr></thead><tbody id="devices"></tbody></table></div>
 <h2>Recent frames</h2>
 <div class="tablewrap"><table><thead><tr><th>Local time</th><th>Type</th><th>DevAddr / DevEUI</th><th>FCnt16</th><th>Port</th><th>IF</th><th>MHz</th><th>SF / BW / CR</th><th>RSSI</th><th>SNR</th><th>Bytes</th><th>Raw frame</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Latest 100 observations; retained up to 7 days / 20,000 frames, pruned by the periodic cleanup task. Device addresses are not verified identities or locations.</p>
@@ -50,7 +50,7 @@ async function refresh(){
    const devices=(await dr.json()).devices, list=document.createDocumentFragment();
    for(const d of devices){
     const row=document.createElement("tr");
-    td(row,d.kind);td(row,d.identifier);td(row,new Date(d.first_heard).toLocaleString());
+    td(row,d.kind);td(row,d.identifier);td(row,d.network?d.network+" / "+d.net_id:(d.kind==="DevAddr"?"Unknown":"—"));td(row,new Date(d.first_heard).toLocaleString());
     td(row,new Date(d.last_heard).toLocaleString());td(row,d.count);td(row,d.uplink);
     td(row,d.downlink);td(row,d.join);td(row,num(d.rssi,1));td(row,num(d.snr,1));
     td(row,d.frequencies.map(f=>num(f,4)).join(", "));td(row,d.ports.join(", ")||"—");list.append(row);

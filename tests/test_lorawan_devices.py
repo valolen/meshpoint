@@ -19,3 +19,12 @@ def test_identifiers_are_separate_and_retained_frames_aggregated():
     assert addr["snr"] == -12 and addr["first_heard"] == rows[2]["timestamp"]
     assert eui["kind"] == "DevEUI" and eui["join"] == 1
     assert summarize_devices([]) == []
+
+
+def test_network_prefix_matches():
+    from src.decode.lorawan_networks import lookup_network
+    for addr in ("78000000", "78000219", "79ffffff"):
+        assert lookup_network(addr) == {"network":"Helium Foundation","net_id":"00003C"}
+    for addr in ("77ffffff", "7a000000", "invalid!", "0080e115067d4a15"):
+        assert lookup_network(addr)["network"] != "Helium Foundation"
+    assert lookup_network("e0041234")["net_id"] == "600002"

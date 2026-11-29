@@ -435,6 +435,17 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             "SELECT frame_type, count(*) AS count FROM lorawan_frames GROUP BY frame_type")
         return {"frames": rows, "counts": counts, "mic_verified": False}
 
+    @app.get("/api/lorawan/devices", dependencies=protected)
+    async def lorawan_devices():
+        from fastapi import HTTPException
+        from src.decode.lorawan import summarize_devices
+        if pipeline is None:
+            raise HTTPException(status_code=503, detail="Pipeline not ready")
+        rows = await pipeline.database.fetch_all(
+            """SELECT timestamp, if_chain, frequency_mhz, rssi, snr,
+                      frame_type, header_json FROM lorawan_frames ORDER BY id""")
+        return {"devices": summarize_devices(rows), "mic_verified": False}
+
     @app.get("/lorawan", dependencies=protected, include_in_schema=False)
     async def serve_lorawan():
         return HTMLResponse((Path(config.dashboard.static_dir) / "lorawan.html").read_text(),

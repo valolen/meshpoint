@@ -90,3 +90,38 @@ async def prune_frames(db) -> None:
         (MAX_FRAMES,),
     )
     await db.commit()
+
+
+def summarize_devices(rows) -> list[dict]:
+    """Aggregate observed identifiers, never infer a DevEUI/DevAddr association."""
+    devices = {}
+    for row in rows:
+        h = json.loads(row["header_json"])
+        kind = "DevEUI" if h.get("dev_eui") else "DevAddr"
+        identifier = h.get("dev_eui") or h.get("dev_addr")
+        if not identifier:
+            continue
+        key = (kind, identifier)
+        stamp = row["timestamp"]
+        d = devices.setdefault(key, dict(kind=kind, identifier=identifier,
+            first_heard=stamp, last_heard=stamp, count=0, uplink=0,
+            downlink=0, join=0, rssi=None, snr=None, frequencies=set(), ports=set()))
+        d["first_heard"] = min(d["first_heard"], stamp)
+        if stamp >= d["last_heard"]:
+            d.update(last_heard=stamp, rssi=row["rssi"], snr=row["snr"])
+        d["count"] += 1
+        typ = row["frame_type"]
+        if typ.endswith("_up"):
+            d["uplink"] += 1
+        elif typ.endswith("_down"):
+            d["downlink"] += 1
+        elif typ in ("join_request", "rejoin_request"):
+            d["join"] += 1
+        if row["frequency_mhz"] is not None:
+            d["frequencies"].add(row["frequency_mhz"])
+        if h.get("fport") is not None:
+            d["ports"].add(h["fport"])
+    for d in devices.values():
+        d["frequencies"] = sorted(d["frequencies"])
+        d["ports"] = sorted(d["ports"])
+    return sorted(devices.values(), key=lambda d: d["last_heard"], reverse=True)

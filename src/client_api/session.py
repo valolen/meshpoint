@@ -198,18 +198,33 @@ class ClientSession:
                 continue
             yield msg
         yield self.lora_config_response()
-        # Do not expose private PSKs on an unauthenticated transport.
-        names = [self.config.meshtastic.primary_channel_name,
-                 *self.config.meshtastic.channel_keys]
-        for index, name in enumerate(names[:8]):
-            msg = mesh_pb2.FromRadio()
-            msg.channel.index = index
-            msg.channel.settings.name = name
-            enum_set(msg.channel, "role", "PRIMARY" if index == 0 else "SECONDARY")
+        for msg in self.channel_config_responses():
             yield msg
         msg = mesh_pb2.FromRadio()
         msg.config_complete_id = request.want_config_id
         yield msg
+
+    def channel_config_responses(self):
+        from src.relay.channel_policy import channel_mqtt_policy
+
+        mt = self.config.meshtastic
+        channels = [(mt.primary_channel_name, mt.default_key_b64),
+                    *mt.channel_keys.items()]
+        for index, (name, key) in enumerate(channels[:8]):
+            msg = mesh_pb2.FromRadio()
+            msg.channel.index = index
+            settings = msg.channel.settings
+            settings.name = name
+            policy = channel_mqtt_policy(self.config.mqtt, name, index, key)
+            settings.uplink_enabled = policy["uplink_enabled"]
+            settings.downlink_enabled = policy["downlink_enabled"]
+            settings.module_settings.position_precision = policy["position_precision"]
+            # Only advertise the well-known public default key. Never export
+            # private keys on the unauthenticated TCP transport.
+            if key == "AQ==":
+                settings.psk = b"\x01"
+            enum_set(msg.channel, "role", "PRIMARY" if index == 0 else "SECONDARY")
+            yield msg
 
     def lora_config_response(self):
         """Report native radio parameters and the actual TX configuration."""

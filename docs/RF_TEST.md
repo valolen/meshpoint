@@ -25,3 +25,7 @@ Restore the transmitter after tests:
     systemctl start meshpoint
 
 HAL TX completion alone is not evidence of reception. Hardware validation pending.
+
+## Experimental Multi-SF RX preamble
+
+Based on KMX415/meshpoint cc959076. On the receiving Bobcat only, create a systemd drop-in containing `[Service]` and `Environment=MESHPOINT_MULTISF_PREAMBLE=16`, daemon-reload and restart. Check journal for `Multi-SF RX preamble verified: 16 symbols`. Compare with 10 using identical single-shot TX settings. Remove only this experimental drop-in and restart to restore HAL defaults. Public-sync LoRaWAN compatibility remains unverified. No HAL rebuild needed.

@@ -17,7 +17,7 @@ from typing import Optional
 from src.hal.sx1302_access import serialized_hal, send_immediate
 from src.hal.concentrator_config import ConcentratorChannelPlan
 from src.hal.sx1302_signatures import apply_signatures
-from src.hal.sx1302_preamble import configure_service_preamble
+from src.hal.sx1302_preamble import configure_multi_sf_preamble, configure_service_preamble
 from src.hal.sx1302_spectral_scan import (
     SpectralScanResult,
     SX1302SpectralScan,
@@ -109,6 +109,8 @@ class SX1302Wrapper:
         self._started = False
         self._generation = 0
         self._service_modem_enabled = False
+        self._multi_sf_enabled = False
+        self._multi_sf_preamble = None
         self._debug_rx = os.getenv("MESHPOINT_DEBUG_RX") == "1"
         self._crc_bad_count = 0
         self._no_crc_count = 0
@@ -220,6 +222,13 @@ class SX1302Wrapper:
             if set_demod(ctypes.byref(conf)) != LGW_HAL_SUCCESS:
                 raise RuntimeError("lgw_demod_setconf() failed")
             logger.info("Multi-SF correlator mask configured: 0x%02X", mask)
+        self._multi_sf_enabled = any(ch.enabled for ch in plan.multi_sf_channels)
+        self._multi_sf_preamble = None
+        value = os.getenv("MESHPOINT_MULTISF_PREAMBLE")
+        if value is not None:
+            if value not in ("8", "10", "16", "18"):
+                raise ValueError("MESHPOINT_MULTISF_PREAMBLE must be 8, 10, 16 or 18")
+            self._multi_sf_preamble = int(value)
         self._service_modem_enabled = bool(
             plan.single_sf_channel and plan.single_sf_channel.enabled
         )
@@ -235,6 +244,8 @@ class SX1302Wrapper:
         if result != LGW_HAL_SUCCESS:
             raise RuntimeError("lgw_start() failed")
         try:
+            if self._multi_sf_enabled and self._multi_sf_preamble is not None:
+                configure_multi_sf_preamble(self._lib, self._multi_sf_preamble)
             if self._service_modem_enabled:
                 configure_service_preamble(self._lib)
         except Exception:

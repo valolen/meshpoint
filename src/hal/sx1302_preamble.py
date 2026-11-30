@@ -40,3 +40,30 @@ def configure_service_preamble(lib) -> None:
     if values != [MESHTASTIC_PREAMBLE, 0]:
         raise RuntimeError("LoRa service modem RX preamble verification failed")
     logger.info("LoRa service modem RX preamble verified: %d symbols", MESHTASTIC_PREAMBLE)
+
+
+# Multi-SF RX register IDs from Semtech HAL V2.1.0; upstream cc959076.
+MULTI_SF_PREAMBLE_LOW = 553
+MULTI_SF_PREAMBLE_HIGH = 554
+
+
+def configure_multi_sf_preamble(lib, symbols: int) -> None:
+    """Experimental override, independent of service RX and TX."""
+    if symbols not in (8, 10, 16, 18):
+        raise ValueError("Multi-SF RX preamble must be 8, 10, 16 or 18")
+    write = lib.lgw_reg_w
+    read = lib.lgw_reg_r
+    write.argtypes = [ctypes.c_uint16, ctypes.c_int32]
+    write.restype = ctypes.c_int
+    read.argtypes = [ctypes.c_uint16, ctypes.POINTER(ctypes.c_int32)]
+    read.restype = ctypes.c_int
+    for register, expected in ((MULTI_SF_PREAMBLE_LOW, symbols),
+                               (MULTI_SF_PREAMBLE_HIGH, 0)):
+        if write(register, expected) != 0:
+            raise RuntimeError("Cannot set multi-SF RX preamble")
+    for register, expected in ((MULTI_SF_PREAMBLE_LOW, symbols),
+                               (MULTI_SF_PREAMBLE_HIGH, 0)):
+        value = ctypes.c_int32()
+        if read(register, ctypes.byref(value)) != 0 or value.value != expected:
+            raise RuntimeError("Multi-SF RX preamble verification failed")
+    logger.info("Multi-SF RX preamble verified: %d symbols", symbols)

@@ -167,3 +167,7 @@ Owner confirmed channel settings correct in MeshDeck after f7c27cb, all seven fo
 
 ### AXON offline RF diagnostic (2026-11-30)
 Second Bobcat 29X installed with independent identity and dual-sync HAL. Owner confirmed normal LongFast message from AXM2 received by AXM1. Both observed passive LoRaWAN traffic. Controlled IF4 trials using static Semtech TX tool and standalone wrapper reported TX completion but no receiver evidence; cause unresolved. Added offline scripts/rf_test.py with dry-run default, single-shot TX, explicit gain/sync/SF/BW/preamble, Bobcat GPIO reset, service inactivity guard and tests; docs/RF_TEST.md describes control-first procedure. No hardware validation of new tool yet; no change to normal Meshpoint RF behavior.
+
+
+### Multi-SF RX preamble experiment (2026-11-30)
+RF diagnostic tests passed 4/4 on AXM2; control IF8 received CRC_OK, SF11/BW250, size 16, RSSI -67.4 dBm. No confirmed controlled extra-IF reception yet. Adapted upstream KMX415 cc959076 register write/readback into opt-in MESHPOINT_MULTISF_PREAMBLE (8/10/16/18), default untouched. Test on receiver only; compare public-sync TX with identical parameters before/after. LoRaWAN compatibility and hardware validation pending. Both service RX and TX preamble remain unchanged.

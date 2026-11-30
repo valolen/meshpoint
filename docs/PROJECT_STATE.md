@@ -171,3 +171,22 @@ Second Bobcat 29X installed with independent identity and dual-sync HAL. Owner c
 
 ### Multi-SF RX preamble experiment (2026-11-30)
 RF diagnostic tests passed 4/4 on AXM2; control IF8 received CRC_OK, SF11/BW250, size 16, RSSI -67.4 dBm. No confirmed controlled extra-IF reception yet. Adapted upstream KMX415 cc959076 register write/readback into opt-in MESHPOINT_MULTISF_PREAMBLE (8/10/16/18), default untouched. Test on receiver only; compare public-sync TX with identical parameters before/after. LoRaWAN compatibility and hardware validation pending. Both service RX and TX preamble remain unchanged.
+
+
+### Controlled dual-sync RF acceptance (2026-11-30)
+AXM1 deployed 47cafd44 with a separate systemd preamble.conf setting MESHPOINT_MULTISF_PREAMBLE=16; startup verified both Multi-SF and service RX preambles at 16. AXM2 offline diagnostic from 48f8ad6, four software tests passed. Earlier IF4 SF11 BW125 public-sync TX with preamble 16 produced no RX evidence; subsequent trials after RX override yielded the following CRC_OK records (16-byte proprietary diagnostic frames, CR4/5, low gain, sequential transmissions, local timestamps EET):
+
+| Time | ID | IF | MHz | SF | TX preamble | RSSI dBm | SNR dB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 21:22:02 | 7 | 4 | 868.3000 | 11 | 16 | -64.4 | 5.8 |
+| 21:23:13 | 8 | 0 | 869.4625 | 11 | 16 | -71.4 | 6.0 |
+| 21:23:59 | 9 | 1 | 869.5875 | 11 | 16 | -70.4 | 7.0 |
+| 21:24:47 | 10 | 2 | 867.9000 | 11 | 16 | -65.4 | 7.2 |
+| 21:25:53 | 11 | 3 | 868.1000 | 11 | 16 | -62.4 | 7.0 |
+| 21:26:58 | 12 | 5 | 868.5000 | 11 | 16 | -62.4 | 7.2 |
+| 21:27:43 | 13 | 7 | 869.0000 | 11 | 16 | -67.4 | 6.0 |
+| 21:28:53 | 14 | 4 | 868.3000 | 11 | 8 | -65.4 | 6.8 |
+| 21:29:58 | 15 | 4 | 868.3000 | 12 | 8 | -65.4 | 6.0 |
+| 21:31:04 | 16 | 4 | 868.3000 | 7 | 8 | -63.4 | 8.5 |
+
+Ten reported single-shot tests yielded matching receiver metadata; IF0/1/7 on RF0 and IF2/3/4/5 on RF1. IF6 excluded by diagnostic sub-band guard. IF8 continued receiving ordinary Meshtastic CRC_OK traffic in the same service PID 21718. Earlier diagnostic IF8 control at 21:09:52 (before override) was SF11/BW250, CRC_OK, -67.4 dBm/+6.5 dB. Passive UI classified the first five extra-IF diagnostic frames as proprietary. RX payload IDs were not independently logged/compared; IDs in table denote intended TX trials, matched by time and RF metadata. No simultaneous-overlap, weak-signal sensitivity, SF5/6, complete SF sweep or long-duration LoRaWAN performance claim. The 8-symbol trials establish feasibility at tested strong signal levels, not general LoRaWAN qualification. No reverse A/B/A trial yet. New preamble software tests not yet executed. Restore AXM2 normal service after diagnostics; AXM1 experimental override remains enabled for observation unless removed.

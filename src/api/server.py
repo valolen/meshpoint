@@ -458,8 +458,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @app.get("/lorawan", dependencies=protected, include_in_schema=False)
     async def serve_lorawan():
-        return HTMLResponse((Path(config.dashboard.static_dir) / "lorawan.html").read_text(),
-                            headers={"Cache-Control": "no-store"})
+        return RedirectResponse(url="/#/lorawan", status_code=302,
+                                headers={"Cache-Control": "no-store"})
 
     plugin_runtime.mount(app)
     app.state.plugin_runtime = plugin_runtime

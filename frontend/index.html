@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
+    <link rel="stylesheet" href="css/lorawan.css" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -147,7 +148,7 @@
                             <span class="sidebar__badge" data-badge-for="radio" style="display:none"></span>
                         </a>
                     </li>
-                    <li class="sidebar__item"><a href="/lorawan" class="sidebar__link"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
+                    <li class="sidebar__item"><a href="#/lorawan" class="sidebar__link" data-route="lorawan"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
                     <li class="sidebar__group-header" aria-hidden="true">
                         <span class="sidebar__group-header-label">Ops</span>
                     </li>
@@ -441,6 +442,21 @@
                 <div id="rf-panel" class="rf-panel">
                     <div class="stats-panel__loading">Loading RF environment...</div>
                 </div>
+            </section>
+
+            <section class="section" data-section="lorawan" style="display:none">
+                <div class="lorawan-monitor">
+<header><div><h1>LoRaWAN · Passive RF monitor</h1></div><div class="lorawan-controls"><button type="button" id="lorawan-refresh">Refresh</button><button type="button" id="lorawan-auto" aria-pressed="false">Auto refresh: OFF</button></div></header>
+<p>Local RF observations only. Public sync 0x34, CRC accepted by the radio. Headers are not authenticated; MIC and application payload are not decrypted. No MQTT, forwarding or MeshRadar export.</p>
+<div id="lorawan-status" role="status">Not loaded yet.</div><div class="cards" id="lorawan-counts"></div>
+<h2>LoRaWAN Devices</h2>
+<p>Observed identifiers in retained frames. DevEUI and DevAddr are counted separately; no inferred association or verified identity. Network labels are prefix matches against selected public allocations, not authenticated operator identities. Signal values are from the latest observed frame, including downlinks.</p>
+<div id="lorawan-device-status" role="status"></div>
+<div class="tablewrap"><table><thead><tr><th>Identifier type</th><th>Identifier</th><th>Network / NetID</th><th>First heard</th><th>Last heard</th><th>Frames</th><th>Uplink</th><th>Downlink</th><th>Join / rejoin</th><th>RSSI</th><th>SNR</th><th>MHz</th><th>FPort</th></tr></thead><tbody id="lorawan-devices"></tbody></table></div>
+<h2>Recent frames</h2>
+<div class="tablewrap"><table><thead><tr><th>Local time</th><th>Type</th><th>DevAddr / DevEUI</th><th>FCnt16</th><th>Port</th><th>IF</th><th>MHz</th><th>SF / BW / CR</th><th>RSSI</th><th>SNR</th><th>Bytes</th><th>Raw frame</th></tr></thead><tbody id="lorawan-rows"></tbody></table></div>
+<p>Latest 100 observations; retained up to 7 days / 20,000 frames, pruned by the periodic cleanup task. Device addresses are not verified identities or locations.</p>
+</div>
             </section>
 
             <section class="section" data-section="messages" style="display:none">
@@ -1023,6 +1039,7 @@
     <script src="sidebar/topbar_plugin_registry.js"></script>
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
+    <script src="js/lorawan_monitor.js"></script>
     <script src="js/app.js"></script>
 <script>
     (() => {

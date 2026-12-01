@@ -124,6 +124,8 @@ class NodeDrawer {
     _buildActions(n) {
         const div = document.createElement('div');
         div.className = 'nd-actions';
+        if (!n.has_position || !(this._onTraceroute && (n.protocol || 'meshtastic') === 'meshtastic' && /^!?[0-9a-f]{8}$/i.test(n.node_id))) div.classList.add('nd-actions--no-map');
+        if (!n.has_position && !(this._onTraceroute && (n.protocol || 'meshtastic') === 'meshtastic' && /^!?[0-9a-f]{8}$/i.test(n.node_id))) div.classList.add('nd-actions--single');
         const glyphs = {
             message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
             map: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -140,7 +142,8 @@ class NodeDrawer {
 
         const msgBtn = document.createElement('button');
         msgBtn.className = 'nd-action-btn nd-action-btn--primary';
-        setLabel(msgBtn, 'message', 'Send Message');
+        setLabel(msgBtn, 'message', 'Message');
+        msgBtn.title = 'Send Message';
         msgBtn.addEventListener('click', () => {
             if (this._onSendMessage) this._onSendMessage(n);
             this.close();
@@ -150,7 +153,8 @@ class NodeDrawer {
         if (n.has_position) {
             const mapBtn = document.createElement('button');
             mapBtn.className = 'nd-action-btn';
-            setLabel(mapBtn, 'map', 'View on Map');
+            setLabel(mapBtn, 'map', 'Map');
+            mapBtn.title = 'View on Map';
             mapBtn.addEventListener('click', () => {
                 if (this._onViewOnMap) this._onViewOnMap(n);
                 this.close();
@@ -162,7 +166,6 @@ class NodeDrawer {
             const traceBtn = document.createElement('button');
             traceBtn.className = 'nd-action-btn';
             setLabel(traceBtn, 'trace', 'Traceroute');
-            if (!n.has_position) traceBtn.style.gridColumn = '1 / -1';
             traceBtn.addEventListener('click', () => this._onTraceroute(n));
             div.appendChild(traceBtn);
         }
@@ -175,9 +178,10 @@ class NodeDrawer {
             for (const [kind, label] of [['nodeinfo', 'Request NodeInfo'], ['position', 'Request Position']]) {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'nd-action-btn';
-                setLabel(btn, kind, label);
-                btn.title = 'Send a single request on the primary Meshtastic channel';
+                btn.className = 'nd-action-btn nd-action-btn--discovery';
+                setLabel(btn, kind, kind === 'nodeinfo' ? 'NodeInfo' : 'Position');
+                btn.title = label + ' — primary Meshtastic channel';
+                btn.setAttribute('aria-label', label);
                 buttons.push(btn);
                 btn.addEventListener('click', async () => {
                     buttons.forEach(b => { b.disabled = true; });

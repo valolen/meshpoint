@@ -140,29 +140,30 @@
 
 .nd-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     align-items: stretch;
     min-width: 0;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
+    gap: 4px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--border);
 }
 
 .nd-action-btn {
     min-width: 0;
-    min-height: 34px;
+    grid-column: span 2;
+    min-height: 27px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     text-align: center;
     overflow-wrap: anywhere;
-    padding: 0.45rem 0.6rem;
+    padding: 4px 3px;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-card);
     color: var(--text-secondary);
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -176,7 +177,6 @@
 }
 
 .nd-action-btn--primary {
-    grid-column: 1 / -1;
     background: rgba(6, 182, 212, 0.12);
     border-color: rgba(6, 182, 212, 0.3);
     color: var(--accent-cyan);
@@ -187,8 +187,8 @@
 }
 
 .nd-action-btn svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     flex-shrink: 0;
 }
 
@@ -196,6 +196,10 @@
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+.nd-action-btn--discovery { grid-column: span 3; }
+.nd-actions--no-map .nd-action-btn:not(.nd-action-btn--discovery) { grid-column: span 3; }
+.nd-actions--single .nd-action-btn:not(.nd-action-btn--discovery) { grid-column: 1 / -1; }
 
 .nd-discovery-status {
     grid-column: 1 / -1;

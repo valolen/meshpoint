@@ -18,6 +18,7 @@ from collections import OrderedDict
 import base64
 from dataclasses import replace
 import logging
+import os
 import struct
 import time
 from datetime import datetime, timezone
@@ -105,6 +106,7 @@ class MqttPublisher:
         self._downlink_primary = None
         self._downlink_seen = OrderedDict()
         self._own_trace_ids = OrderedDict()
+        self._trace_gateway_enabled = os.getenv('MESHPOINT_MQTT_TRACE_GATEWAY', '0') == '1'
         self._downlink_pending = 0
 
 
@@ -229,6 +231,23 @@ class MqttPublisher:
                 return False
             encrypted = replace(packet, encrypted_payload=packet.raw_radio_packet[16:],
                                 remote_channel_name=name)
+            if (self._trace_gateway_enabled and packet.packet_type == PacketType.TRACEROUTE
+                    and not own and not is_broadcast(packet) and self._node_id
+                    and packet.destination_id.lower().lstrip('!') != self._node_id):
+                try:
+                    from src.relay.mqtt_trace_gateway import transform_trace
+                    key = _expand_key(base64.b64decode(self._channel_keys[name], validate=True))
+                    body = transform_trace(
+                        encrypted.encrypted_payload, key, int(packet.source_id, 16),
+                        int(packet.destination_id, 16), int(packet.packet_id, 16),
+                        int(self._node_id, 16), packet.hop_start, packet.hop_limit,
+                        packet.signal.snr if packet.signal else None,
+                    )
+                    encrypted = replace(encrypted, encrypted_payload=body)
+                    logger.info('MQTT trace uplink gateway appended id=%s', packet.packet_id)
+                except Exception:
+                    logger.warning('MQTT trace uplink mutation skipped id=%s', packet.packet_id, exc_info=True)
+                    return False
             msg = self._mt_formatter._format_encrypted(encrypted)
             if msg is None:
                 return False
@@ -236,6 +255,8 @@ class MqttPublisher:
             if result.rc == paho_mqtt.MQTT_ERR_SUCCESS:
                 self._publish_count += 1
                 self._last_publish_monotonic = time.monotonic()
+                if packet.packet_type == PacketType.TRACEROUTE:
+                    logger.info('MQTT private traceroute published channel=%s id=%s gateway=%s', name, packet.packet_id, self._gateway_id)
                 return True
             return False
         if packet.protocol == Protocol.MESHTASTIC:
@@ -647,9 +668,21 @@ class MqttPublisher:
             elif (name not in self._channel_keys or key == _DEFAULT_PSK
                   or data.portnum not in (5, 70)):
                 return
-            flags = pkt.hop_limit | (pkt.hop_start << 5) | (0x08 if pkt.want_ack else 0) | 0x10
+            hop_limit = pkt.hop_limit
+            body = pkt.encrypted
+            if (self._trace_gateway_enabled and data.portnum == 70
+                    and pkt.to != 0xffffffff and self._node_id
+                    and f'{pkt.to:08x}' != self._node_id):
+                if hop_limit == 0:
+                    return
+                from src.relay.mqtt_trace_gateway import transform_trace
+                body = transform_trace(body, key, source, pkt.to, pkt.id,
+                                       int(self._node_id, 16), pkt.hop_start, hop_limit, None)
+                hop_limit -= 1
+                logger.info('MQTT trace downlink gateway appended id=%08x', pkt.id)
+            flags = hop_limit | (pkt.hop_start << 5) | (0x08 if pkt.want_ack else 0) | 0x10
             raw = struct.pack("<IIIBBBB", pkt.to, source, pkt.id, flags,
-                              channel_hash, 0, 0) + pkt.encrypted
+                              channel_hash, 0, 0) + body
             if not 16 < len(raw) <= 255 or self._downlink_pending >= 4:
                 return
             now = time.monotonic()

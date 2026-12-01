@@ -198,3 +198,6 @@ Moved passive monitor into the existing hash router and themed dashboard shell. 
 
 ### Manual Meshtastic discovery (2026-12-01)
 Added drawer-only Request NodeInfo / Request Position actions, admin-only POST /api/messages/discovery/{destination}/{kind}, native primary-channel unicast with want_response, shared TX/duty budget and a global 10-second manual discovery cooldown. NodeInfo carries own configured identity/public key; Position carries an empty payload (no local coordinates). No auto-discovery, automatic retries, MQTT injection, reply tracking, or automatic request replies added. RF validation on AXM2 pending.
+
+
+Manual discovery RF check (2026-12-01, AXM2): tests/test_manual_discovery.py passed 2/2. NodeInfo requests transmitted and relayed, but no matching NodeInfo reply confirmed. Request 0000a314 to e1ca was followed by a directed NeighborInfo packet (causality/request ID not verified). Position request 0000a315 transmitted 15:57:45, 436 ms; e1ca sent directed Position to AXM2 at 15:57:46, followed by relayed copies. Strong practical evidence of working position request; exact protobuf request_id correlation still pending. Drawer actions changed to compact two-column layout with icons and separate full-width status, cache-busted CSS/JS; browser verification pending.

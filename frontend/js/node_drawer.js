@@ -124,10 +124,23 @@ class NodeDrawer {
     _buildActions(n) {
         const div = document.createElement('div');
         div.className = 'nd-actions';
+        const glyphs = {
+            message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
+            map: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.5"/>',
+            trace: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h5"/>',
+            nodeinfo: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+            position: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+        };
+        const setLabel = (btn, glyph, label) => {
+            btn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + glyphs[glyph] + '</svg>';
+            const span = document.createElement('span');
+            span.textContent = label;
+            btn.appendChild(span);
+        };
 
         const msgBtn = document.createElement('button');
         msgBtn.className = 'nd-action-btn nd-action-btn--primary';
-        msgBtn.textContent = 'Send Message';
+        setLabel(msgBtn, 'message', 'Send Message');
         msgBtn.addEventListener('click', () => {
             if (this._onSendMessage) this._onSendMessage(n);
             this.close();
@@ -137,7 +150,7 @@ class NodeDrawer {
         if (n.has_position) {
             const mapBtn = document.createElement('button');
             mapBtn.className = 'nd-action-btn';
-            mapBtn.textContent = 'View on Map';
+            setLabel(mapBtn, 'map', 'View on Map');
             mapBtn.addEventListener('click', () => {
                 if (this._onViewOnMap) this._onViewOnMap(n);
                 this.close();
@@ -148,7 +161,8 @@ class NodeDrawer {
         if (this._onTraceroute && (n.protocol || 'meshtastic') === 'meshtastic' && /^!?[0-9a-f]{8}$/i.test(n.node_id)) {
             const traceBtn = document.createElement('button');
             traceBtn.className = 'nd-action-btn';
-            traceBtn.textContent = 'Traceroute';
+            setLabel(traceBtn, 'trace', 'Traceroute');
+            if (!n.has_position) traceBtn.style.gridColumn = '1 / -1';
             traceBtn.addEventListener('click', () => this._onTraceroute(n));
             div.appendChild(traceBtn);
         }
@@ -162,19 +176,22 @@ class NodeDrawer {
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'nd-action-btn';
-                btn.textContent = label;
+                setLabel(btn, kind, label);
                 btn.title = 'Send a single request on the primary Meshtastic channel';
                 buttons.push(btn);
                 btn.addEventListener('click', async () => {
                     buttons.forEach(b => { b.disabled = true; });
+                    status.dataset.state = 'pending';
                     status.textContent = 'Sending…';
                     try {
                         const res = await fetch('/api/messages/discovery/' + encodeURIComponent(n.node_id) + '/' + kind,
                             { method: 'POST', credentials: 'same-origin' });
                         const result = await res.json();
                         if (!res.ok || !result.success) throw new Error(result.error || result.detail || ('HTTP ' + res.status));
-                        status.textContent = label + ' sent (' + result.packet_id + '). Reply not yet verified.';
+                        status.dataset.state = 'sent';
+                        status.textContent = (kind === 'position' ? 'Position' : 'NodeInfo') + ' request sent · ' + result.packet_id + ' (reply unverified)';
                     } catch (e) {
+                        status.dataset.state = 'error';
                         status.textContent = 'Request failed: ' + e.message;
                     } finally {
                         buttons.forEach(b => { b.disabled = false; });

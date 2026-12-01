@@ -139,14 +139,24 @@
 /* ---- Actions ---- */
 
 .nd-actions {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    min-width: 0;
     gap: 0.5rem;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
 }
 
 .nd-action-btn {
-    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: center;
+    overflow-wrap: anywhere;
     padding: 0.45rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -166,6 +176,7 @@
 }
 
 .nd-action-btn--primary {
+    grid-column: 1 / -1;
     background: rgba(6, 182, 212, 0.12);
     border-color: rgba(6, 182, 212, 0.3);
     color: var(--accent-cyan);
@@ -174,6 +185,30 @@
 .nd-action-btn--primary:hover {
     background: rgba(6, 182, 212, 0.2);
 }
+
+.nd-action-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.nd-action-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.nd-discovery-status {
+    grid-column: 1 / -1;
+    min-width: 0;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.nd-discovery-status:empty { display: none; }
+.nd-discovery-status[data-state="sent"] { color: var(--accent-green); }
+.nd-discovery-status[data-state="error"] { color: var(--accent-red); }
 
 /* ---- Sections ---- */
 

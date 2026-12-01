@@ -70,3 +70,23 @@ test('MeshCore captured radio and hops populate table and detail',()=>{
  assert.ok(rows[2].val.includes('CR 4/5'));
  assert.equal(current._meshRows(p)[4].val,'2 hops');
 });
+
+
+test('Trace MQTT labels distinguish capture evidence from inferred links',()=>{
+ const p={source_id:'2b3c775f',destination_id:'eb3819c6',capture_source:'mqtt',via_mqtt:true,
+ decoded_payload:{request_id:42,route:['272436dc'],route_back:['272436dc'],snr_towards:[-128,-8],snr_back:[-51]}};
+ const rows=current._traceRows(p,{});
+ assert.ok(rows[0].html.includes('MQTT?'));
+ assert.ok(rows[0].html.includes('-2.0 dB'));
+ assert.ok(rows[1].html.includes('>MQTT<'));
+ assert.ok(rows[1].html.includes('-12.8 dB'));
+ p.decoded_payload={request_id:43,route:[],route_back:[],snr_towards:[],snr_back:[]};
+ const direct=current._traceRows(p,{});
+ assert.ok(direct[0].html.includes('MQTT?'));
+ assert.ok(direct[1].html.includes('>MQTT<'));
+ p.capture_source='concentrator';
+ const rf=current._traceRows(p,{});
+ assert.ok(rf[0].html.includes('? dB'));
+ assert.ok(rf[1].html.includes('? dB'));
+ assert.ok(!rf[1].html.includes('>MQTT<'));
+});

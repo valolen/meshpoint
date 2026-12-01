@@ -152,6 +152,38 @@ class NodeDrawer {
             traceBtn.addEventListener('click', () => this._onTraceroute(n));
             div.appendChild(traceBtn);
         }
+        if (!window.meshpointReadOnly && (n.protocol || 'meshtastic') === 'meshtastic'
+                && /^!?[0-9a-f]{8}$/i.test(n.node_id)) {
+            const status = document.createElement('span');
+            status.className = 'nd-discovery-status';
+            status.setAttribute('role', 'status');
+            const buttons = [];
+            for (const [kind, label] of [['nodeinfo', 'Request NodeInfo'], ['position', 'Request Position']]) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'nd-action-btn';
+                btn.textContent = label;
+                btn.title = 'Send a single request on the primary Meshtastic channel';
+                buttons.push(btn);
+                btn.addEventListener('click', async () => {
+                    buttons.forEach(b => { b.disabled = true; });
+                    status.textContent = 'Sending…';
+                    try {
+                        const res = await fetch('/api/messages/discovery/' + encodeURIComponent(n.node_id) + '/' + kind,
+                            { method: 'POST', credentials: 'same-origin' });
+                        const result = await res.json();
+                        if (!res.ok || !result.success) throw new Error(result.error || result.detail || ('HTTP ' + res.status));
+                        status.textContent = label + ' sent (' + result.packet_id + '). Reply not yet verified.';
+                    } catch (e) {
+                        status.textContent = 'Request failed: ' + e.message;
+                    } finally {
+                        buttons.forEach(b => { b.disabled = false; });
+                    }
+                });
+                div.appendChild(btn);
+            }
+            div.appendChild(status);
+        }
         return div;
     }
 

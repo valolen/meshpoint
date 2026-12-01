@@ -194,3 +194,7 @@ Ten reported single-shot tests yielded matching receiver metadata; IF0/1/7 on RF
 
 ### LoRaWAN native dashboard tab (2026-11-30)
 Moved passive monitor into the existing hash router and themed dashboard shell. One fetch on entry, manual Refresh by default; optional 10-second Auto refresh starts only on explicit click, resets OFF on departure, skips hidden browser tabs, aborts in-flight requests on route exit. Legacy /lorawan redirects to /#/lorawan with existing authentication dependency. API queries and RF behavior unchanged. Browser deployment verification pending.
+
+
+### Manual Meshtastic discovery (2026-12-01)
+Added drawer-only Request NodeInfo / Request Position actions, admin-only POST /api/messages/discovery/{destination}/{kind}, native primary-channel unicast with want_response, shared TX/duty budget and a global 10-second manual discovery cooldown. NodeInfo carries own configured identity/public key; Position carries an empty payload (no local coordinates). No auto-discovery, automatic retries, MQTT injection, reply tracking, or automatic request replies added. RF validation on AXM2 pending.

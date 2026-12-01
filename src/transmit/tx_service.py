@@ -81,6 +81,7 @@ class TxService:
         self._wrapper = wrapper
         self._native_tx_lock = asyncio.Lock()
         self._mqtt_trace_publish = None
+        self._last_discovery_request = None
         self._native_send_tasks = set()
         self._crypto = crypto
         self._channel_plan = channel_plan
@@ -485,6 +486,53 @@ class TxService:
 
     def set_mqtt_trace_publisher(self, callback) -> None:
         self._mqtt_trace_publish = callback
+
+    async def send_discovery_request(self, destination: str, kind: str) -> SendResult:
+        """One manual RF request on the configured primary channel."""
+        def failed(message):
+            return SendResult(success=False, protocol="meshtastic", error=message)
+
+        if kind not in ("nodeinfo", "position"):
+            return failed("Invalid discovery kind")
+        if (not self.meshtastic_enabled or self._wrapper is None
+                or self._config is None or not self._config.enabled
+                or self._crypto is None):
+            return failed("Native Meshtastic TX unavailable")
+        try:
+            raw = destination.removeprefix("!")
+            if len(raw) != 8 or any(c not in "0123456789abcdefABCDEF" for c in raw):
+                raise ValueError
+            dest = int(raw, 16)
+        except (ValueError, AttributeError):
+            return failed("Invalid discovery destination")
+        if dest in RESERVED_NODE_IDS or dest == self._source_node_id:
+            return failed("Invalid discovery destination")
+        now = time.monotonic()
+        if self._last_discovery_request is not None and now - self._last_discovery_request < 10:
+            return failed("Discovery cooldown: wait 10 seconds between requests")
+        builder = self._get_builder()
+        if builder is None:
+            return failed("Builder unavailable")
+        channel_hash, channel_key = self._resolve_channel(0)
+        if not channel_hash or not channel_key:
+            return failed("Primary channel key unavailable")
+        hop_limit = self._config.hop_limit
+        if not 0 <= hop_limit <= 7:
+            return failed("Invalid hop limit")
+        packet_id = self._next_packet_id()
+        packet_bytes = builder.build_discovery_request(
+            self._source_node_id, dest, packet_id, kind,
+            channel_key=channel_key, channel_hash=channel_hash,
+            hop_limit=hop_limit, long_name=self._config.long_name,
+            short_name=self._config.short_name, hw_model=HW_MODEL_PORTDUINO,
+            public_key=self._crypto.public_key,
+        )
+        if packet_bytes is None:
+            return failed("Discovery packet build failed")
+        self._last_discovery_request = now
+        return await self._send_built_packet(
+            packet_bytes, packet_id, label=f"{kind} request"
+        )
 
     async def send_traceroute(
         self, destination: str | int, channel: int = 0, hop_limit: int | None = None,

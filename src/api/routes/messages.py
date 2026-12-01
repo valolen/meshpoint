@@ -136,6 +136,18 @@ async def send_traceroute(destination: str, channel: int = 0, hop_limit: Optiona
     return {"success": result.success, "packet_id": result.packet_id,
             "error": result.error, "airtime_ms": result.airtime_ms}
 
+@router.post("/discovery/{destination}/{kind}")
+async def send_discovery_request(destination: str, kind: str,
+                                 _claims: SessionClaims = Depends(require_admin)):
+    if _tx_service is None:
+        raise HTTPException(503, "Transmit service not available")
+    if kind not in ("nodeinfo", "position"):
+        raise HTTPException(400, "Invalid discovery kind")
+    result = await _tx_service.send_discovery_request(destination, kind)
+    return {"success": result.success, "packet_id": result.packet_id,
+            "error": result.error, "airtime_ms": result.airtime_ms}
+
+
 @router.post("/advert")
 async def send_meshcore_advert(
     flood: bool = False,

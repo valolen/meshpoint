@@ -378,7 +378,7 @@ class MqttPublisher:
             self._own_trace_ids[pid] = time.monotonic()
             while len(self._own_trace_ids) > 1024:
                 self._own_trace_ids.popitem(last=False)
-            logger.info("MQTT own traceroute published channel=%s id=%08x", name, pid)
+            logger.info("MQTT own traceroute published channel=%s id=%08x kind=%s", name, pid, "reply" if data.request_id else "request")
             return True
         except Exception:
             logger.exception("MQTT own traceroute publish failed")

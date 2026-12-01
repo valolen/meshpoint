@@ -637,9 +637,32 @@ class TxService:
                 success=False, protocol="meshtastic", error="Traceroute build failed"
             )
 
-        return await self._send_built_packet(
+        result = await self._send_built_packet(
             packet_bytes, packet_id, label="traceroute reply"
         )
+        # As with locally originated requests, publish the same encrypted
+        # reply directly rather than depending on RF loopback. Only a unique
+        # matching private channel is eligible; the publisher checks uplink.
+        if self._mqtt_trace_publish is not None and channel_hash != 0 and channel_key is not None:
+            channel = self._private_trace_reply_channel(original, channel_hash, channel_key)
+            if channel is not None and self._mqtt_trace_publish(packet_bytes, channel):
+                if not result.success:
+                    return SendResult(success=True, protocol="meshtastic",
+                                      packet_id=f"{packet_id:08x}", timestamp=time.time())
+        return result
+
+    def _private_trace_reply_channel(self, original, channel_hash, channel_key):
+        if self._crypto is None:
+            return None
+        name_hint = getattr(original, "remote_channel_name", None)
+        matches = []
+        for index, (name, key) in enumerate(self._crypto._keys.items(), 1):
+            if (key == channel_key
+                    and self._crypto.compute_channel_hash(name, key) == channel_hash):
+                matches.append((index, name))
+        if len(matches) != 1 or (name_hint and name_hint != matches[0][1]):
+            return None
+        return matches[0][0]
 
     async def send_telemetry(
         self,

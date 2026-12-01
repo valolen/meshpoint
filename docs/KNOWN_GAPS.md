@@ -26,6 +26,16 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Owner-approved initial role scope: CLIENT (normal relay behavior), CLIENT_MUTE (no forwarding of other nodes' packets), CLIENT_BASE (favorite-aware relay priority), ROUTER (priority relay behavior). Implement exactly these four initially; defer other roles. Verify each against upstream firmware semantics, including duplicate cancellation, hop handling, timing and duty-cycle constraints. CLIENT_BASE depends on AXON-001. No role should be advertised as supported until its behavior is implemented and tested.
 - Acceptance: role-specific controlled relay tests, readback consistency and persistence; existing traffic and duty-cycle regression tests. Configuration writes from TCP/BLE remain deferred pending accurate readback and authorization.
 
+### AXON-004 — Experimental MQTT traceroute gateway and direct replies
+- Status: experiment active on AXM1 and AXM2; partially field-verified, not resolved.
+- Started: 2026-12-01. Implementation: f08e7d9 (gateway route annotation), 8153c98 (own private traceroute replies); field results in PROJECT_STATE.md (654b852).
+- Runtime: MESHPOINT_MQTT_TRACE_GATEWAY=1 in /etc/systemd/system/meshpoint.service.d/mqtt-trace.conf on both Bobcats. Gateway annotation is disabled by default in code. Removing this dedicated override and running systemctl daemon-reload followed by systemctl restart meshpoint disables annotation, but does not disable direct own private reply publication.
+- Verified: AXM2 to autonomous RF-only 775f via AXM1, gateway present in both route directions, actual RF SNR and unknown MQTT SNR; direct private-channel MQTT replies received in both AXM1/AXM2 directions (1.8 s and 2.1 s, zero reported RF hops). Targeted 16-test suite passed on AXM1.
+- Remaining: repeat bidirectional and mixed RF/MQTT tests, verify actual envelope gateway IDs, duplicate suppression and competing route selection, loop prevention, hop budget and failure behavior, restart persistence and long-duration stability. Check compatibility against original Meshtastic firmware; do not make experimental annotation default until validated.
+- Security: review AES-CTR nonce reuse inherent in re-encrypting modified traceroute metadata under the original packet source/id. Keep scope restricted to validated directed non-default PSK traceroutes; preserve all privacy and channel gates.
+- Related gaps: channel 0 own traceroute MQTT publication remains unsupported; evaluate separately against upstream Uplink/Downlink and privacy semantics. Show MQTT rather than unknown SNR only where transport is established; retain unknown for ambiguous segments. Coordinate with AXON-002 for OK_TO_MQTT.
+- Acceptance: documented repeatable tests, privacy regression coverage, explicit decision to retain, revise or retire the experimental flag, and verified rollback. Keep this entry open until that decision.
+
 ## Resolved
 
 Move entries here only after recording the fixing commit and verification results.

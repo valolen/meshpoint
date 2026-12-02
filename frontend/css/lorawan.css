@@ -1,4 +1,13 @@
-.lorawan-monitor{padding:20px;min-width:0;width:100%;color:var(--text-primary)}
+.section[data-section="lorawan"] {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-muted) transparent;
+}
+.lorawan-monitor{flex:0 0 auto;padding:20px;min-width:0;width:100%;max-width:100%;color:var(--text-primary)}
+
 .lorawan-monitor header,.lorawan-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lorawan-monitor header{justify-content:space-between}
 .lorawan-monitor h1{font-size:23px;margin:12px 0}

@@ -37,7 +37,7 @@ class RelayManager:
     - Rate limiting: enforce max TX per minute
     - Hop filtering: don't relay packets with 0 hops remaining
     - Type filtering: only relay useful packet types
-    - Signal filtering: don't relay strong signals (nearby nodes)
+    - Optional signal filtering: disabled by default for Meshtastic
     - Destination filtering: never relay unicast packets addressed to us
 
     The actual transmission is handled by an external radio
@@ -51,11 +51,13 @@ class RelayManager:
         min_relay_rssi: float = -110.0,
         max_relay_rssi: float = -50.0,
         enabled: bool = False,
+        rssi_filter_enabled: bool = False,
     ):
         self._dedup = DeduplicationFilter()
         self._limiter = RateLimiter(max_relay_per_minute, burst_size)
         self._min_rssi = min_relay_rssi
         self._max_rssi = max_relay_rssi
+        self._rssi_filter_enabled = rssi_filter_enabled is True
         self._enabled = enabled
         self._local_node_hex: str | None = None
         self._relay_count = 0
@@ -109,7 +111,7 @@ class RelayManager:
         if packet.packet_type not in RELAY_WORTHY_TYPES:
             return RelayDecision(False, "non_relayable_type")
 
-        if packet.signal and packet.signal.rssi is not None:
+        if (self._rssi_filter_enabled or packet.protocol != Protocol.MESHTASTIC) and packet.signal and packet.signal.rssi is not None:
             if packet.signal.rssi > self._max_rssi:
                 return RelayDecision(False, "signal_too_strong")
             if packet.signal.rssi < self._min_rssi:

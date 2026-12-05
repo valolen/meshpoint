@@ -77,6 +77,7 @@ relay:
   burst_size: 5
   min_relay_rssi: -110.0
   max_relay_rssi: -50.0
+  rssi_filter_enabled: false  # Optional Meshtastic RSSI filtering; legacy thresholds alone do not enable it
 
 upstream:
   enabled: true

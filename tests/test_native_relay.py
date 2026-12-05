@@ -217,5 +217,22 @@ class TestRelayManagerAsyncDispatch(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decision.reason, "dest_local")
 
 
+    def test_meshtastic_rssi_filter_is_opt_in(self):
+        from src.relay.relay_manager import RelayManager
+
+        for rssi in (-15.4, -50.0, -110.0, -120.0):
+            for enabled in (False, True):
+                with self.subTest(rssi=rssi, enabled=enabled):
+                    manager = RelayManager(enabled=True, rssi_filter_enabled=enabled)
+                    packet = Packet(packet_id="aa", source_id="45ee3ac7",
+                                    destination_id="2b3c775f",
+                                    protocol=Protocol.MESHTASTIC,
+                                    packet_type=PacketType.POSITION, hop_limit=4,
+                                    signal=SignalMetrics(rssi=rssi, snr=8.0))
+                    decision = manager.evaluate(packet)
+                    self.assertEqual(decision.should_relay,
+                                     not enabled or -110.0 <= rssi <= -50.0)
+
+
 if __name__ == "__main__":
     unittest.main()

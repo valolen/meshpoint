@@ -838,30 +838,37 @@
                 <div id="settings-dangerous-panel" class="dangerous-panel">
                     <header class="dangerous-panel__head">
                         <h2 class="dangerous-panel__title">System</h2>
-                        <p class="dangerous-panel__subtitle">Display preferences for this browser and service-level actions that can leave the host in a degraded state.</p>
+                        <p class="dangerous-panel__subtitle">Shared display preferences and service-level actions that can leave the host in a degraded state.</p>
                     </header>
                     <article class="auth-card meshpoint-display-card" id="meshpoint-display-prefs">
+                        <h3 class="auth-card__title">Sidebar Custom Text</h3>
+                        <p class="auth-card__hint">Shown beside the logo and in the browser tab. Leave empty for Meshpoint. Radio identity is unchanged.</p>
+                        <label class="auth-field">
+                            <span class="auth-field__label">Custom text</span>
+                            <input class="auth-field__input" type="text" maxlength="64" placeholder="Meshpoint" data-sidebar-custom-text disabled>
+                        </label>
+                        <div class="auth-card__actions"><button type="button" class="auth-button auth-button--primary" data-sidebar-save disabled>Save</button></div>
                         <h3 class="auth-card__title">Display units</h3>
-                        <p class="auth-card__hint">Saved in this browser only. Node cards, the node drawer, and packet details use these units. Telemetry is stored in Celsius and meters on the device.</p>
+                        <p class="auth-card__hint">Saved on this device for all browsers. Node cards, the node drawer, and packet details use these units. Telemetry is stored in Celsius and meters on the device.</p>
                         <fieldset class="cfg-fieldset">
                             <legend class="cfg-fieldset__legend">Temperature</legend>
                             <label class="cfg-field cfg-field--toggle">
-                                <input type="radio" name="display-temp" value="fahrenheit" data-display-temp checked>
+                                <input type="radio" name="display-temp" value="fahrenheit" data-display-temp disabled>
                                 <span class="cfg-field__label">Fahrenheit (&deg;F)</span>
                             </label>
                             <label class="cfg-field cfg-field--toggle">
-                                <input type="radio" name="display-temp" value="celsius" data-display-temp>
+                                <input type="radio" name="display-temp" value="celsius" data-display-temp checked disabled>
                                 <span class="cfg-field__label">Celsius (&deg;C)</span>
                             </label>
                         </fieldset>
                         <fieldset class="cfg-fieldset">
                             <legend class="cfg-fieldset__legend">Distance and altitude</legend>
                             <label class="cfg-field cfg-field--toggle">
-                                <input type="radio" name="display-distance" value="imperial" data-display-distance checked>
+                                <input type="radio" name="display-distance" value="imperial" data-display-distance disabled>
                                 <span class="cfg-field__label">Miles and feet</span>
                             </label>
                             <label class="cfg-field cfg-field--toggle">
-                                <input type="radio" name="display-distance" value="metric" data-display-distance>
+                                <input type="radio" name="display-distance" value="metric" data-display-distance checked disabled>
                                 <span class="cfg-field__label">Kilometers and meters</span>
                             </label>
                         </fieldset>
@@ -922,7 +929,7 @@
     <script src="js/radio_view_filter.js"></script>
     <script src="js/map_tiles.js"></script>
     <script src="js/components/node_map.js"></script>
-    <script src="js/meshpoint_display_units.js"></script>
+    <script src="js/meshpoint_display_units.js?v=axon-shared-display-1"></script>
     <script src="js/meshpoint_node_favorites.js?v=axon-server-favorites-1"></script>
     <script src="js/node_cards_sort.js"></script>
     <script src="js/meshtastic_hw_names.js"></script>
@@ -958,7 +965,7 @@
     <script src="js/settings/release_notes_view.js"></script>
     <script src="js/settings/update_commit_timeline_view.js"></script>
     <script src="js/settings/update_panel_controller.js"></script>
-    <script src="js/settings/meshpoint_display_form.js"></script>
+    <script src="js/settings/meshpoint_display_form.js?v=axon-shared-display-1"></script>
     <script src="js/settings/backup_restore_card.js"></script>
     <script src="js/settings/dangerous_panel_controller.js"></script>
     <script src="js/platform/platform_context.js"></script>
@@ -1011,7 +1018,7 @@
     <script src="sidebar/telemetry_rail.js"></script>
     <script src="sidebar/radio_tx_badge.js"></script>
     <script src="js/reconnect_storyboard.js"></script>
-    <script src="js/tab_title_telemetry.js"></script>
+    <script src="js/tab_title_telemetry.js?v=axon-shared-display-1"></script>
     <script src="topbar/topbar_meshtastic_chip.js"></script>
     <script src="topbar/topbar_meshcore_chip.js"></script>
     <script src="topbar/topbar_serial_chip.js"></script>
@@ -1040,7 +1047,7 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
-    <script src="js/app.js?v=axon-server-favorites-1"></script>
+    <script src="js/app.js?v=axon-shared-display-1"></script>
 <script>
     (() => {
         const grip = document.querySelector('.dashboard__splitter');

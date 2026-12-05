@@ -176,6 +176,9 @@ class DashboardConfig:
     host: str = "0.0.0.0"  # nosec B104 -- intentional for local device dashboard
     port: int = 8080
     static_dir: str = "frontend"
+    sidebar_custom_text: str = ""
+    temperature_unit: str = "celsius"
+    distance_unit: str = "metric"
     theme: str = "dark"
     map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
@@ -426,6 +429,16 @@ def _merge_dataclass(instance, overrides: dict):
         return
     for key, value in overrides.items():
         if not hasattr(instance, key):
+            continue
+        if isinstance(instance, DashboardConfig) and key == "sidebar_custom_text":
+            instance.sidebar_custom_text = (
+                value.strip()[:64] if isinstance(value, str) and value.isprintable() else ""
+            )
+            continue
+        if isinstance(instance, DashboardConfig) and key in ("temperature_unit", "distance_unit"):
+            allowed = ("celsius", "fahrenheit") if key == "temperature_unit" else ("metric", "imperial")
+            if value in allowed:
+                setattr(instance, key, value)
             continue
         if isinstance(instance, DashboardConfig) and key == "web_terminal_enabled":
             instance.web_terminal_enabled = value is True

@@ -1,50 +1,55 @@
-/**
- * Browser-local display unit preferences for the Meshpoint dashboard.
- *
- * Meshtastic telemetry stores temperature in Celsius and altitude in meters.
- * This module converts at display time only; edge storage is unchanged.
- */
-
-const STORAGE_KEY = 'meshpoint.displayUnits';
+/** Server-owned display settings. Telemetry storage is unchanged. */
+(function () {
 const CHANGE_EVENT = 'meshpoint:display-units';
-
-const DEFAULTS = {
-    temperature: 'fahrenheit',
-    distance: 'imperial',
-};
-
-function _load() {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { ...DEFAULTS };
-        const parsed = JSON.parse(raw);
-        return {
-            temperature: parsed.temperature === 'celsius' ? 'celsius' : 'fahrenheit',
-            distance: parsed.distance === 'metric' ? 'metric' : 'imperial',
-        };
-    } catch (_e) {
-        return { ...DEFAULTS };
-    }
+try { localStorage.removeItem('meshpoint.displayUnits'); } catch (_) {}
+let _prefs = {temperature:'celsius', distance:'metric', sidebar_custom_text:''};
+let version = 0, serial = 0, saving = false, loaded = false;
+function apply(data) {
+    if (!['celsius','fahrenheit'].includes(data.temperature_unit) ||
+        !['metric','imperial'].includes(data.distance_unit) ||
+        typeof data.sidebar_custom_text !== 'string') throw Error('Invalid display settings');
+    const next = {temperature:data.temperature_unit, distance:data.distance_unit,
+                  sidebar_custom_text:data.sidebar_custom_text};
+    const changed = !loaded || Object.keys(next).some(k => next[k] !== _prefs[k]);
+    _prefs = next;
+    loaded = true;
+    const label = next.sidebar_custom_text || 'Meshpoint';
+    const el = document.getElementById('sidebar-device-name');
+    if (el) { el.textContent = label; el.title = label; }
+    if (window.tabTitleTelemetry) window.tabTitleTelemetry.setBaseTitle(label);
+    else document.title = label;
+    if (changed) window.dispatchEvent(new CustomEvent(CHANGE_EVENT, {detail:{..._prefs}}));
 }
-
-let _prefs = _load();
-
 class MeshpointDisplayUnits {
-    static getPrefs() {
-        return { ..._prefs };
-    }
-
-    static savePrefs(next) {
-        _prefs = {
-            temperature: next.temperature === 'celsius' ? 'celsius' : 'fahrenheit',
-            distance: next.distance === 'metric' ? 'metric' : 'imperial',
-        };
+    static getPrefs() { return {..._prefs}; }
+    static isLoaded() { return loaded; }
+    static async refresh() {
+        const token = ++serial, start = version;
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(_prefs));
-        } catch (_e) {
-            /* private mode / quota */
-        }
-        window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { ..._prefs } }));
+            const res = await fetch('/api/config/display', {cache:'no-store'});
+            if (!res.ok) return false;
+            const data = await res.json();
+            if (token !== serial || start !== version || saving) return false;
+            apply(data);
+            return true;
+        } catch (_) { return false; }
+    }
+    static async savePrefs(next) {
+        if (!loaded || saving || window.meshpointReadOnly !== false) return false;
+        saving = true; version++;
+        try {
+            const body = {};
+            if ('temperature' in next) body.temperature_unit = next.temperature;
+            if ('distance' in next) body.distance_unit = next.distance;
+            if ('sidebar_custom_text' in next) body.sidebar_custom_text = next.sidebar_custom_text;
+            const res = await fetch('/api/config/display', {
+                method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+            });
+            if (!res.ok) throw Error('HTTP ' + res.status);
+            apply(await res.json());
+            return true;
+        } catch (_) { return false; }
+        finally { saving = false; version++; }
     }
 
     static onChange(handler) {
@@ -108,3 +113,5 @@ class MeshpointDisplayUnits {
 }
 
 window.MeshpointDisplayUnits = MeshpointDisplayUnits;
+
+})();

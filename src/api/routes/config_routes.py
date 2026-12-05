@@ -12,7 +12,7 @@ import base64
 import binascii
 import logging
 import subprocess
-from typing import Optional
+from typing import Optional, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -91,6 +91,55 @@ async def update_dashboard(
             raise HTTPException(500, "Could not save map tile source") from exc
         _config.dashboard.map_tile_url = req.map_tile_url
     return {"saved": True, "restart_required": False, "updates": updates}
+
+
+class DisplayUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sidebar_custom_text: StrictStr | None = Field(None, max_length=64)
+    temperature_unit: Literal["celsius", "fahrenheit"] | None = None
+    distance_unit: Literal["metric", "imperial"] | None = None
+
+    @field_validator("sidebar_custom_text")
+    @classmethod
+    def validate_sidebar_text(cls, value):
+        if value is not None and value and not value.isprintable():
+            raise ValueError("Use single-line printable text")
+        return value.strip() if value is not None else None
+
+
+@router.get("/display")
+async def get_display(_claims: SessionClaims = Depends(require_auth)):
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
+    return _display_settings()
+
+
+def _display_settings():
+    d = _config.dashboard
+    return {"sidebar_custom_text": d.sidebar_custom_text,
+            "temperature_unit": d.temperature_unit,
+            "distance_unit": d.distance_unit}
+
+
+@router.put("/display")
+async def update_display(
+    req: DisplayUpdate,
+    claims: SessionClaims = Depends(require_admin),
+    audit=Depends(get_audit_writer),
+):
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
+    updates = req.model_dump(exclude_none=True)
+    if updates:
+        with audit.timed_action(user=claims.subject, action="config.display",
+                                params={"fields": list(updates)}):
+            try:
+                save_section_to_yaml("dashboard", updates)
+            except OSError as exc:
+                raise HTTPException(500, "Could not save display settings") from exc
+            for key, value in updates.items():
+                setattr(_config.dashboard, key, value)
+    return {**_display_settings(), "saved": True, "restart_required": False}
 
 
 def init_routes(

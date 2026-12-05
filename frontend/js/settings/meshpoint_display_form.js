@@ -1,48 +1,40 @@
-/**
- * Settings → Meshpoint: display unit preferences (local browser only).
- */
-
+/** Settings → System: shared display settings. */
 class MeshpointDisplayForm {
     constructor(rootEl) {
         this.root = rootEl;
         this._statusEl = rootEl.querySelector('[data-display-units-status]');
         this._tempInputs = Array.from(rootEl.querySelectorAll('[data-display-temp]'));
         this._distInputs = Array.from(rootEl.querySelectorAll('[data-display-distance]'));
-        this._bind();
-        this._syncFromStorage();
+        this._text = rootEl.querySelector('[data-sidebar-custom-text]');
+        this._saveText = rootEl.querySelector('[data-sidebar-save]');
+        this._busy = false;
+        this._dirty = false;
+        this._text.addEventListener('input', () => {this._dirty = true;});
+        this._saveText.addEventListener('click', () => this._save({sidebar_custom_text:this._text.value}, true));
+        this._tempInputs.forEach(el => el.addEventListener('change', () => this._save({temperature:el.value})));
+        this._distInputs.forEach(el => el.addEventListener('change', () => this._save({distance:el.value})));
+        window.MeshpointDisplayUnits.onChange(() => this._sync());
+        this._sync();
     }
-
-    _bind() {
-        const onChange = () => this._save();
-        this._tempInputs.forEach((el) => el.addEventListener('change', onChange));
-        this._distInputs.forEach((el) => el.addEventListener('change', onChange));
+    _sync() {
+        const units = window.MeshpointDisplayUnits;
+        const prefs = units.getPrefs();
+        const disabled = this._busy || !units.isLoaded() || window.meshpointReadOnly !== false;
+        this._tempInputs.forEach(el => {el.checked = el.value === prefs.temperature; el.disabled = disabled;});
+        this._distInputs.forEach(el => {el.checked = el.value === prefs.distance; el.disabled = disabled;});
+        if (!this._dirty) this._text.value = prefs.sidebar_custom_text;
+        this._text.disabled = this._saveText.disabled = disabled;
     }
-
-    _syncFromStorage() {
-        const prefs = window.MeshpointDisplayUnits.getPrefs();
-        this._tempInputs.forEach((el) => {
-            el.checked = el.value === prefs.temperature;
-        });
-        this._distInputs.forEach((el) => {
-            el.checked = el.value === prefs.distance;
-        });
-    }
-
-    _save() {
-        const temp = this._tempInputs.find((el) => el.checked);
-        const dist = this._distInputs.find((el) => el.checked);
-        window.MeshpointDisplayUnits.savePrefs({
-            temperature: temp ? temp.value : 'fahrenheit',
-            distance: dist ? dist.value : 'imperial',
-        });
-        this._setStatus('success', 'Saved. Node cards and details will use these units.');
-    }
-
-    _setStatus(kind, message) {
-        if (!this._statusEl) return;
-        this._statusEl.dataset.kind = kind;
-        this._statusEl.textContent = message;
+    async _save(next, text = false) {
+        if (this._busy) return;
+        this._busy = true;
+        this._sync();
+        const ok = await window.MeshpointDisplayUnits.savePrefs(next);
+        if (ok && text) this._dirty = false;
+        this._busy = false;
+        this._sync();
+        this._statusEl.dataset.kind = ok ? 'success' : 'error';
+        this._statusEl.textContent = ok ? 'Saved on device. No restart required.' : 'Save failed. Settings were not confirmed.';
     }
 }
-
 window.MeshpointDisplayForm = MeshpointDisplayForm;

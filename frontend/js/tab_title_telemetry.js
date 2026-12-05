@@ -55,6 +55,13 @@ class TabTitleTelemetry {
         }
     }
 
+    setBaseTitle(value) {
+        const next = value || 'Meshpoint';
+        if (next === this._base) return;
+        this._base = next;
+        this._render();
+    }
+
     _readUnreadBadge() {
         const badgeEl = document.getElementById('msg-unread-badge');
         if (!badgeEl) return;

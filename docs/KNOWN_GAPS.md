@@ -5,7 +5,7 @@ Living register of defects, missing functionality and compatibility gaps discove
 ## Open
 
 ### AXON-001 — Server-side Favorites and CLIENT_BASE
-- Status: server favorites source-implemented; tests/deployment pending. CLIENT_BASE relay policy remains planned.
+- Status: server favorites deployed and core persistence field-verified on AXM1 (34 tests passed; add, restart persistence, remove confirmed). Cross-browser synchronization and TCP favorite readback still need field verification. CLIENT_BASE relay policy remains planned.
 - Owner approved discarding legacy browser favorites, no import. SQLite nodes.is_favorite is canonical; admin-only updates, authenticated list, TCP snapshot readback. Browser uses memory only, refresh every existing 15-second dashboard cycle. Favorite filter is session-only. Favorite rows prioritized before list limits and excluded from phantom cleanup; explicit database wipe still removes them. BLE/client writes and live client updates remain deferred.
 - Previous evidence: frontend/js/meshpoint_node_favorites.js stores favorites in browser localStorage (meshpoint.nodeFavorites, maximum 200). Existing web stars are visual only and do not inform native relay. No persistent favorite field was found in the previously inspected NodeDB components.
 - Expected: existing SQLite NodeDB is the canonical source; web, TCP and BLE share favorites; standard NodeInfo.is_favorite and authorized admin operations; migrate existing browser selections without losing or overwriting server data.

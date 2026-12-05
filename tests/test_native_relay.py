@@ -228,7 +228,10 @@ class TestRelayManagerAsyncDispatch(unittest.IsolatedAsyncioTestCase):
                                     destination_id="2b3c775f",
                                     protocol=Protocol.MESHTASTIC,
                                     packet_type=PacketType.POSITION, hop_limit=4,
-                                    signal=SignalMetrics(rssi=rssi, snr=8.0))
+                                    signal=SignalMetrics(rssi=rssi, snr=8.0,
+                                                         frequency_mhz=869.525,
+                                                         spreading_factor=11,
+                                                         bandwidth_khz=250))
                     decision = manager.evaluate(packet)
                     self.assertEqual(decision.should_relay,
                                      not enabled or -110.0 <= rssi <= -50.0)

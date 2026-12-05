@@ -935,9 +935,28 @@ select.update-field__input option:checked {
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* System uses shared auth cards outside .auth-panel, so provide their
+   variables locally instead of relying on the Auth page's inheritance. */
 .meshpoint-display-card {
+    --auth-card-bg: rgba(255, 255, 255, 0.04);
+    --auth-card-border: rgba(255, 255, 255, 0.08);
+    --auth-card-radius: 14px;
+    --auth-input-bg: rgba(255, 255, 255, 0.05);
+    --auth-input-border: rgba(255, 255, 255, 0.15);
+    --auth-accent: var(--brand-amber, #ffb84d);
+    --auth-danger: #ff6b6b;
+    --auth-success: #44d39a;
     margin-bottom: 8px;
     max-width: 520px;
+}
+.meshpoint-display-card [data-sidebar-save] {
+    min-width: 84px;
+    background: var(--auth-accent);
+    color: #1a1d24;
+}
+.meshpoint-display-card [data-sidebar-save]:focus-visible {
+    outline: 2px solid var(--auth-accent);
+    outline-offset: 3px;
 }
 
 .backup-restore-card {

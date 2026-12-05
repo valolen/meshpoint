@@ -301,6 +301,7 @@ class TransmitConfig:
     short_name: str = "MPNT"
     hop_limit: int = 3
     config_ok_to_mqtt: bool = False  # Explicit consent for other gateways.
+    ignore_mqtt: bool = False  # Reject Meshtastic packets that travelled via MQTT.
     nodeinfo: NodeInfoConfig = field(default_factory=NodeInfoConfig)
     telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
     position: PositionConfig = field(default_factory=PositionConfig)
@@ -429,8 +430,8 @@ def _merge_dataclass(instance, overrides: dict):
         if isinstance(instance, DashboardConfig) and key == "web_terminal_enabled":
             instance.web_terminal_enabled = value is True
             continue
-        if isinstance(instance, TransmitConfig) and key == "config_ok_to_mqtt":
-            instance.config_ok_to_mqtt = value is True
+        if isinstance(instance, TransmitConfig) and key in ("config_ok_to_mqtt", "ignore_mqtt"):
+            setattr(instance, key, value is True)
             continue
         current = getattr(instance, key)
         if dataclasses.is_dataclass(current) and isinstance(value, dict):

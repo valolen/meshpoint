@@ -92,6 +92,7 @@ transmit:
   short_name: "MPNT"
   hop_limit: 3
   config_ok_to_mqtt: false   # Allow other gateways to upload our own packets.
+  ignore_mqtt: false         # Ignore incoming Meshtastic traffic that passed through MQTT.
   nodeinfo:
     interval_minutes: 180      # 5..1440 min, default 180 (3 hr); 0 = disabled
     startup_delay_seconds: 60  # delay before first broadcast on boot

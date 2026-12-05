@@ -22,7 +22,7 @@ import os
 import struct
 import time
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Optional
 
 from src.config import MqttConfig
 from src.models.packet import Packet, PacketType, Protocol
@@ -65,8 +65,10 @@ class MqttPublisher:
         device_name: str,
         channel_keys: Optional[dict[str, str]] = None,
         node_id: int | None = None,
+        ignore_mqtt: Optional[Callable[[], bool]] = None,
     ):
         self._config = config
+        self._ignore_mqtt = ignore_mqtt or (lambda: False)
         self._node_id = f'{node_id:08x}' if node_id is not None else None
         self._gateway_id = _resolve_gateway_id(config.gateway_id, device_name)
         self._client: Optional[paho_mqtt.Client] = None
@@ -656,6 +658,8 @@ class MqttPublisher:
 
     def _accept_downlink(self, topic: str, payload: bytes) -> None:
         """Validate envelopes before scheduling bounded native RF transmission."""
+        if self._ignore_mqtt():
+            return
         try:
             from meshtastic.protobuf.mqtt_pb2 import ServiceEnvelope
             from meshtastic.protobuf.mesh_pb2 import Data
@@ -746,6 +750,8 @@ class MqttPublisher:
 
     async def _deliver_local_downlink(self, raw, name, packet_id, data):
         try:
+            if self._ignore_mqtt():
+                return
             if self._downlink_local is not None:
                 await self._downlink_local(raw, name, data)
                 logger.info("MQTT downlink LOCAL OK channel=%s id=%08x", name, packet_id)
@@ -756,6 +762,8 @@ class MqttPublisher:
 
     async def _transmit_downlink(self, raw: bytes, name: str, packet_id: int) -> None:
         try:
+            if self._ignore_mqtt():
+                return
             result = await self._downlink_tx.send_mqtt_downlink(raw)
             logger.info("MQTT downlink %s channel=%s id=%08x",
                         "TX OK" if result.success else "TX blocked", name, packet_id)

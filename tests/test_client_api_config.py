@@ -29,6 +29,9 @@ def test_client_api_lora_config():
     assert not session.lora_config_response().config.lora.config_ok_to_mqtt
     cfg.transmit.config_ok_to_mqtt = True
     assert session.lora_config_response().config.lora.config_ok_to_mqtt
+    assert not session.lora_config_response().config.lora.ignore_mqtt
+    cfg.transmit.ignore_mqtt = True
+    assert session.lora_config_response().config.lora.ignore_mqtt
 
 
 def test_client_api_channel_config():

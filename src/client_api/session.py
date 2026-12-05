@@ -302,6 +302,7 @@ class ClientSession:
         lora.coding_rate = int(str(radio.coding_rate).split("/")[-1])
         lora.hop_limit = tx.hop_limit
         lora.config_ok_to_mqtt = tx.config_ok_to_mqtt is True
+        lora.ignore_mqtt = tx.ignore_mqtt is True
         lora.tx_power = tx.tx_power_dbm
         lora.tx_enabled = bool(tx.enabled)
         if radio.frequency_mhz:

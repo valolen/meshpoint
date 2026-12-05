@@ -392,6 +392,8 @@ class PipelineCoordinator:
 
     async def receive_mqtt_local(self, raw: bytes, channel_name: str, data) -> None:
         """Deliver a validated MQTT envelope locally, without RF/relay/uplink."""
+        if self._config.transmit.ignore_mqtt is True:
+            return
         packet = self._router.meshtastic_decoder.decode(
             raw, signal=None, pre_decoded={
                 "portnum": int(data.portnum),
@@ -438,6 +440,14 @@ class PipelineCoordinator:
             return
 
         packet.capture_source = raw.capture_source
+
+        # Match the firmware's Ignore MQTT before active mesh processing.
+        # The decoder exposes the on-air via_mqtt header bit.
+        if (self._config.transmit.ignore_mqtt is True
+                and packet.protocol == Protocol.MESHTASTIC
+                and packet.via_mqtt):
+            logger.debug("Ignore MQTT: dropped mesh packet id=%s", packet.packet_id)
+            return
 
         # Off-modem receptions are local observations only. Do not update
         # active-network node identities, PKI keys, or upstream statistics.
@@ -619,6 +629,7 @@ class PipelineCoordinator:
                 device_name,
                 channel_keys=self._config.meshtastic.channel_keys or None,
                 node_id=self._config.transmit.node_id,
+                ignore_mqtt=lambda: self._config.transmit.ignore_mqtt is True,
             )
             if self._mqtt.connect():
                 logger.info(

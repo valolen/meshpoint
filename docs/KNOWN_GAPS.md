@@ -40,6 +40,11 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Related gaps: channel 0 own traceroute MQTT publication remains unsupported; evaluate separately against upstream Uplink/Downlink and privacy semantics. Show MQTT rather than unknown SNR only where transport is established; retain unknown for ambiguous segments. Coordinate with AXON-002 for OK_TO_MQTT.
 - Acceptance: documented repeatable tests, privacy regression coverage, explicit decision to retain, revise or retire the experimental flag, and verified rollback. Keep this entry open until that decision.
 
+### AXON-005 — Native Ignore MQTT
+- Status: source-implemented 2026-12-05; tests and live validation pending.
+- Upstream Router.cpp rejects via_mqtt packets before routing; config.proto LoRaConfig.ignore_mqtt field 104. Native AXON rejects Meshtastic RF frames marked via_mqtt before storage, callbacks, node updates or relay; also blocks direct broker ingress and rechecks scheduled downlink before dispatch. Independent of OK_TO_MQTT and local uplink. Defaults false, persisted via admin Radio, reported over native TCP. Already dispatched TX is not cancelled; existing bridge cache is not cleared when toggled. Does not change LoRaWAN or MeshCore, nor external meshtasticd settings.
+- Acceptance: test RF and direct broker ingress with both settings, verify own MQTT uplink remains available, persistence and TCP readback. BLE/client writes deferred.
+
 ## Resolved
 
 Move entries here only after recording the fixing commit and verification results.

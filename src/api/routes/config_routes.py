@@ -279,6 +279,7 @@ async def get_config(claims: SessionClaims = Depends(require_auth)):
             "short_name": tx.short_name,
             "hop_limit": tx.hop_limit,
             "config_ok_to_mqtt": tx.config_ok_to_mqtt is True,
+            "ignore_mqtt": tx.ignore_mqtt is True,
             "relay": {
                 "enabled": relay.enabled,
                 "max_relay_per_minute": relay.max_relay_per_minute,
@@ -368,6 +369,7 @@ class TransmitUpdate(BaseModel):
     max_duty_cycle_percent: Optional[float] = None
     hop_limit: Optional[int] = None
     config_ok_to_mqtt: Optional[StrictBool] = None
+    ignore_mqtt: Optional[StrictBool] = None
     relay: Optional[RelaySettingsUpdate] = None
 
 
@@ -410,6 +412,8 @@ async def update_transmit(
 
     if req.config_ok_to_mqtt is not None:
         updates["config_ok_to_mqtt"] = req.config_ok_to_mqtt
+    if req.ignore_mqtt is not None:
+        updates["ignore_mqtt"] = req.ignore_mqtt
 
     if req.relay is not None:
         if req.relay.enabled is not None:
@@ -434,6 +438,8 @@ async def update_transmit(
     # Only enable consent after persistence succeeds.
     if req.config_ok_to_mqtt is not None:
         tx.config_ok_to_mqtt = req.config_ok_to_mqtt
+    if req.ignore_mqtt is not None:
+        tx.ignore_mqtt = req.ignore_mqtt
 
     response_updates = dict(updates)
     if relay_updates:

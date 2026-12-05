@@ -30,8 +30,9 @@ MAINS_BATTERY_LEVEL = 101
 class MeshtasticPacketBuilder:
     """Constructs encrypted Meshtastic packets ready for RF transmission."""
 
-    def __init__(self, crypto: CryptoService):
+    def __init__(self, crypto: CryptoService, *, ok_to_mqtt: bool = False):
         self._crypto = crypto
+        self.ok_to_mqtt = ok_to_mqtt
 
     def build_text_message(
         self,
@@ -367,7 +368,7 @@ class MeshtasticPacketBuilder:
             raise ValueError("Invalid discovery kind")
         if not channel_key or not channel_hash:
             raise ValueError("Discovery requires a configured channel key and hash")
-        inner = self._serialize_data(port, payload) + b"\x18\x01"
+        inner = self._serialize_data(port, payload, want_response=True)
         ciphertext = self._crypto.encrypt_meshtastic(
             inner, packet_id, source_id, key=channel_key
         )
@@ -384,7 +385,7 @@ class MeshtasticPacketBuilder:
         hop_limit: int = 3,
     ) -> bytes | None:
         """Build a channel-encrypted route probe so relays can append hops."""
-        inner = self._serialize_data(PORTNUM_TRACEROUTE, b"") + b"\x18\x01"
+        inner = self._serialize_data(PORTNUM_TRACEROUTE, b"", want_response=True)
         ciphertext = self._crypto.encrypt_meshtastic(
             inner, packet_id, source_id, key=channel_key
         )
@@ -480,9 +481,9 @@ class MeshtasticPacketBuilder:
             inner, packet_id, source_id, key=channel_key
         )
 
-    @staticmethod
     def _serialize_data(
-        portnum: int, payload: bytes, request_id: int = 0
+        self, portnum: int, payload: bytes, request_id: int = 0,
+        *, want_response: bool = False,
     ) -> bytes:
         """Serialize a mesh_pb2.Data protobuf manually."""
         result = bytearray()
@@ -491,9 +492,15 @@ class MeshtasticPacketBuilder:
         result.append(0x12)
         result.extend(_encode_varint(len(payload)))
         result.extend(payload)
+        if want_response:
+            result.extend(b"\x18\x01")  # Data.want_response, field 3
         if request_id:
             result.append(0x35)
             result.extend(struct.pack("<I", request_id & 0xFFFFFFFF))
+        # Data.bitfield, optional uint32 field 9. Match firmware:
+        # bit 0 = ok_to_mqtt, bit 1 = want_response.
+        result.append(0x48)
+        result.extend(_encode_varint(int(self.ok_to_mqtt is True) | (int(want_response) << 1)))
         return bytes(result)
 
     @staticmethod

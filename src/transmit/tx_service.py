@@ -1037,12 +1037,16 @@ class TxService:
     def _get_builder(self):
         """Lazy-load the Meshtastic packet builder."""
         if self._builder is not None:
+            self._builder.ok_to_mqtt = getattr(self._config, "config_ok_to_mqtt", False) is True
             return self._builder
         try:
             from src.transmit.meshtastic_builder import (
                 MeshtasticPacketBuilder,
             )
-            self._builder = MeshtasticPacketBuilder(self._crypto)
+            self._builder = MeshtasticPacketBuilder(
+                self._crypto,
+                ok_to_mqtt=getattr(self._config, "config_ok_to_mqtt", False) is True,
+            )
             return self._builder
         except Exception:
             logger.exception("Failed to load MeshtasticPacketBuilder")

@@ -104,6 +104,14 @@ class RadioConfigEditCard {
                         <span class="cfg-field__label">Hop limit (0-7)</span>
                         <select class="cfg-field__input" data-radio-hop></select>
                     </label>
+                    <label class="cfg-field">
+                        <span class="cfg-field__label">OK to MQTT</span>
+                        <span class="cfg-radio">
+                            <input type="checkbox" data-radio-ok-to-mqtt />
+                            <span>Allow other gateways to upload our packets to MQTT</span>
+                        </span>
+                        <span class="cfg-card__hint">Applies to new native Meshtastic packets, including private channels. Independent of local MQTT and channel uplink/downlink. Does not guarantee that all gateways honor this flag.</span>
+                    </label>
                     <div class="cfg-card__actions">
                         <button class="terminal-button terminal-button--primary"
                                 type="submit">Save</button>
@@ -118,6 +126,7 @@ class RadioConfigEditCard {
         this._freqEl = this._root.querySelector('[data-radio-freq]');
         this._slotEl = this._root.querySelector('[data-radio-slot]');
         this._hopEl = this._root.querySelector('[data-radio-hop]');
+        this._okToMqttEl = this._root.querySelector('[data-radio-ok-to-mqtt]');
         this._statusEl = this._root.querySelector('[data-radio-status]');
         this._freqMhzWrap = this._root.querySelector('[data-freq-mhz-wrap]');
         this._freqSlotWrap = this._root.querySelector('[data-freq-slot-wrap]');
@@ -151,6 +160,7 @@ class RadioConfigEditCard {
             bandwidth_khz: radio.bandwidth_khz != null ? Number(radio.bandwidth_khz) : null,
             coding_rate: radio.coding_rate || '',
             hop_limit: tx.hop_limit != null ? Number(tx.hop_limit) : 3,
+            config_ok_to_mqtt: tx.config_ok_to_mqtt === true,
         };
 
         this._renderRegions();
@@ -161,6 +171,7 @@ class RadioConfigEditCard {
             this._freqEl.value = this._initial.frequency_mhz;
         }
         this._hopEl.value = String(this._initial.hop_limit);
+        this._okToMqttEl.checked = this._initial.config_ok_to_mqtt;
         this._fillCustomInputs();
         // Empty current_preset means SF/BW/CR did not match a named preset:
         // open the card on Custom so the user sees what they're actually on.
@@ -411,6 +422,10 @@ class RadioConfigEditCard {
                 return;
             }
             txBody.hop_limit = hop;
+        }
+
+        if (this._okToMqttEl.checked !== this._initial.config_ok_to_mqtt) {
+            txBody.config_ok_to_mqtt = this._okToMqttEl.checked;
         }
 
         if (Object.keys(radioBody).length === 0 && Object.keys(txBody).length === 0) {

@@ -20,9 +20,9 @@ def test_discovery_packet_wire_format():
         assert struct.unpack("<III", frame[:12]) == (0x87654321, 0x12345678, 123)
         assert frame[12:16] == bytes([0x84, 8, 0, 0])
         assert frame[16:18] == bytes([8, port])
-        assert frame.endswith(b"\x18\x01")
+        assert frame.endswith(b"\x18\x01\x48\x02")
         if kind == "position":
-            assert frame[16:] == b"\x08\x03\x12\x00\x18\x01"
+            assert frame[16:] == b"\x08\x03\x12\x00\x18\x01\x48\x02"
         else:
             assert b"AXON" in frame and b"!12345678" in frame
 

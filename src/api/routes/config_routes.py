@@ -16,7 +16,7 @@ from typing import Optional
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 
 from src.api.audit.dependencies import get_audit_writer
 from src.api.auth.dependencies import require_admin, require_auth
@@ -278,6 +278,7 @@ async def get_config(claims: SessionClaims = Depends(require_auth)):
             "long_name": tx.long_name,
             "short_name": tx.short_name,
             "hop_limit": tx.hop_limit,
+            "config_ok_to_mqtt": tx.config_ok_to_mqtt is True,
             "relay": {
                 "enabled": relay.enabled,
                 "max_relay_per_minute": relay.max_relay_per_minute,
@@ -366,6 +367,7 @@ class TransmitUpdate(BaseModel):
     tx_power_dbm: Optional[int] = None
     max_duty_cycle_percent: Optional[float] = None
     hop_limit: Optional[int] = None
+    config_ok_to_mqtt: Optional[StrictBool] = None
     relay: Optional[RelaySettingsUpdate] = None
 
 
@@ -406,6 +408,9 @@ async def update_transmit(
         tx.hop_limit = req.hop_limit
         updates["hop_limit"] = req.hop_limit
 
+    if req.config_ok_to_mqtt is not None:
+        updates["config_ok_to_mqtt"] = req.config_ok_to_mqtt
+
     if req.relay is not None:
         if req.relay.enabled is not None:
             relay.enabled = req.relay.enabled
@@ -425,6 +430,10 @@ async def update_transmit(
             save_section_to_yaml("relay", relay_updates)
     except PermissionError as exc:
         raise HTTPException(403, str(exc))
+
+    # Only enable consent after persistence succeeds.
+    if req.config_ok_to_mqtt is not None:
+        tx.config_ok_to_mqtt = req.config_ok_to_mqtt
 
     response_updates = dict(updates)
     if relay_updates:

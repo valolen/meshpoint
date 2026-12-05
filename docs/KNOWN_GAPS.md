@@ -12,7 +12,8 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Acceptance: persistence after restart, cross-client synchronization, migration and controlled relay tests.
 
 ### AXON-002 — OK_TO_MQTT on own outgoing packets
-- Status: confirmed serialization gap; planned.
+- Status: source-implemented 2026-12-05; tests and live verification pending.
+- Implementation: native builders emit optional Data.bitfield (bit 0 consent, bit 1 want_response), including explicit zero. transmit.config_ok_to_mqtt defaults false, persisted via admin Radio configuration and reported in native TCP LoRa config. New packets use current value without restart; foreign frames, local MQTT enable and channel settings unchanged. BLE and client config writes remain deferred.
 - Evidence: src/transmit/meshtastic_builder.py::_serialize_data serializes portnum, payload and optional request_id but does not serialize Data.bitfield. src/relay/mqtt_publisher.py checks decoded ok_to_mqtt for foreign Meshtastic packets. No equivalent global configuration was found in the inspected configuration.
 - Expected: an explicit configurable policy for whether other gateways may publish our own RF packets to MQTT, distinct from local MQTT enable and per-channel uplink/downlink. Verify upstream protobuf bit semantics and defaults before implementation. Apply consistently to applicable locally generated packets; do not alter foreign relayed packets or weaken private-channel safeguards.
 - UI/API: web LoRa setting, truthful TCP/BLE config readback; config writes only after the agreed readback validation and authorization work.

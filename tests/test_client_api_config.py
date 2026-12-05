@@ -26,6 +26,9 @@ def test_client_api_lora_config():
     assert (lora.spread_factor, lora.bandwidth, lora.coding_rate) == (11, 250, 5)
     cfg.transmit.enabled = False
     assert not session.lora_config_response().config.lora.tx_enabled
+    assert not session.lora_config_response().config.lora.config_ok_to_mqtt
+    cfg.transmit.config_ok_to_mqtt = True
+    assert session.lora_config_response().config.lora.config_ok_to_mqtt
 
 
 def test_client_api_channel_config():

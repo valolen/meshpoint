@@ -48,6 +48,7 @@ class ClientSession:
         self.tx_service = tx_service
         self.channel_resolver = channel_resolver
         self.tx_enabled = tx_enabled
+        self.ble_active = False
         self.message_repo = message_repo
         self.pending = OrderedDict()
         self.recent = OrderedDict()
@@ -239,7 +240,7 @@ class ClientSession:
     def bluetooth_config_response(self):
         msg = mesh_pb2.FromRadio()
         # BlueZ adapter presence alone is not Meshtastic GATT availability.
-        msg.config.bluetooth.enabled = False
+        msg.config.bluetooth.enabled = self.ble_active
         return msg
 
     def mqtt_config_response(self):

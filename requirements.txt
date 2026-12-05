@@ -16,3 +16,5 @@ PyJWT>=2.10.0
 esptool>=4.7.0,<5
 adafruit-nrfutil>=0.5.3.post16
 python-multipart>=0.0.9
+
+dbus-next>=0.2.3,<0.3

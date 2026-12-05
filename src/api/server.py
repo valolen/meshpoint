@@ -348,9 +348,19 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             client_api = await start_client_api(config, identity, pipeline, tx_service, channel_hash_resolver, message_repo)
         except Exception:
             logger.exception("Meshtastic client API unavailable")
+        ble_api = None
+        try:
+            from src.client_api.ble import start_ble_api
+            ble_api = await start_ble_api(config, identity, pipeline, tx_service, channel_hash_resolver, message_repo)
+            if client_api is not None and ble_api is not None:
+                client_api.session.ble_active = True
+        except Exception:
+            logger.exception("Meshtastic BLE API unavailable")
         try:
             yield
         finally:
+            if ble_api is not None:
+                await ble_api.stop()
             if client_api is not None:
                 await client_api.stop()
         radio_health.cancel()

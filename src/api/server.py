@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from html import escape
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -483,11 +485,11 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @app.get("/setup", include_in_schema=False)
     async def serve_setup_page():
-        return _serve_auth_page(static_dir, "setup.html")
+        return _serve_auth_page(static_dir, "setup.html", config.dashboard.sidebar_custom_text)
 
     @app.get("/login", include_in_schema=False)
     async def serve_login_page():
-        return _serve_auth_page(static_dir, "login.html")
+        return _serve_auth_page(static_dir, "login.html", config.dashboard.sidebar_custom_text)
 
     @app.get("/", include_in_schema=False)
     async def serve_dashboard_root(request: Request):
@@ -500,7 +502,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         ):
             if public_view_routes.available_pages(auth_subsystem.service):
                 return HTMLResponse(
-                    _read_busted_html(static_dir / "public.html"),
+                    _stamp_page_title(_read_busted_html(static_dir / "public.html"),
+                                      config.dashboard.sidebar_custom_text, "Public view"),
                     headers={"Cache-Control": "no-store"},
                 )
             target = "/login" if auth_subsystem.service.is_setup_complete() else "/setup"
@@ -1867,15 +1870,24 @@ def _request_has_valid_session(
     return jwt_service.verify(token) is not None
 
 
-def _serve_auth_page(static_dir: Path, filename: str) -> HTMLResponse:
+def _stamp_page_title(html: str, custom_text: str, suffix: str) -> str:
+    """Expose only the configured display name, escaped as HTML title text."""
+    name = (custom_text or "").strip() or "Meshpoint"
+    title = escape(f"{name} · {suffix}")
+    return re.sub(r"<title\b[^>]*>.*?</title\s*>", lambda _: f"<title>{title}</title>",
+                  html, count=1, flags=re.IGNORECASE | re.DOTALL)
+
+
+def _serve_auth_page(static_dir: Path, filename: str, custom_text: str = "") -> HTMLResponse:
     """Return one of the two pre-auth HTML pages from frontend/auth/."""
     page = static_dir / "auth" / filename
     if not page.exists():
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="auth page not found")
     return HTMLResponse(
-        _read_busted_html(page),
-        headers={"Cache-Control": "no-cache"},
+        _stamp_page_title(_read_busted_html(page), custom_text,
+                          "Sign In" if filename == "login.html" else "Setup"),
+        headers={"Cache-Control": "no-store"},
     )
 
 

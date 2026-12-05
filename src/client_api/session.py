@@ -13,6 +13,9 @@ from meshtastic.protobuf import mesh_pb2
 
 logger = logging.getLogger(__name__)
 
+# Experimental client protocol compatibility identifier, not the Meshpoint release.
+CLIENT_COMPAT_VERSION = "2.7.26"
+
 
 def enum_set(message, field, name):
     descriptor = message.DESCRIPTOR.fields_by_name.get(field)
@@ -158,7 +161,7 @@ class ClientSession:
         msg.my_info.my_node_num = number
         yield msg
         msg = mesh_pb2.FromRadio()
-        msg.metadata.firmware_version = self.identity.firmware_version
+        msg.metadata.firmware_version = CLIENT_COMPAT_VERSION
         from src.transmit.tx_service import HW_MODEL_PORTDUINO
         msg.metadata.hw_model = HW_MODEL_PORTDUINO
         yield msg

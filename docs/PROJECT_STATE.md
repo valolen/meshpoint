@@ -1,6 +1,6 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-11-29. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-05. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
@@ -213,3 +213,7 @@ Controlled Family trace: AXM2 request 00009d07 transmitted RF and MQTT, AXM1 MQT
 Commit 8153c98: AXM1 targeted suite 16 passed in 1.74 s; both Bobcats updated. Family (channel 1, hash 0x9d) live traces: AXM1→AXM2 at 22:54:33 local, 1.8 s; AXM2→AXM1 at 22:55:14 local, 2.1 s. Both received replies via MQTT, zero reported RF hops, empty forward/return routes and SNR arrays, successful decryption, ok_to_mqtt=false on own replies. Consistent with direct MQTT exchange; exact envelope publishers and repeated-run reliability not yet independently logged for these two traces. Channel 0 remains RF-only for own traceroute publication; no public-channel privacy policy change. UI should label confirmed MQTT segments rather than treating every missing SNR as MQTT. Gateway annotation remains experimental opt-in on both nodes.
 
 2026-12-01: traceroute UI labels missing final return SNR as MQTT only for actual MQTT capture, with tooltip noting unknown gateway identity; likely forward MQTT segment marked MQTT? (inferred), other unknown SNR remains ? dB. No radio/backend behavior changes. Exact gateway persistence remains open in AXON-004. Frontend regression test added; execution pending.
+
+
+### Private traceroute bridge deduplication (2026-12-05)
+Field tests on December 3 showed a duplicate foreign response received first via MQTT and next via RF, then republished by the receiving Bobcat. Independent stock-firmware control traces reproduced unknown hops on the private channel but not the public test; unknown hop IDs were already in the received protobuf. Do not invent missing relay IDs. Added shared bounded (300 seconds, 4096 entries) bridge history for validated foreign directed private traceroutes, with channel/source/packet ID/destination identity. MQTT-first reserves before local/RF scheduling; RF-first reserves on successful MQTT client enqueue. Duplicate bridge actions are logged, and RF capture/storage/signal metrics remain untouched. Existing private-key, OK_TO_MQTT and channel gates remain in place. Own request/reply MQTT publication and other packet types unchanged. First eligible bridge copy wins during the cache window; no best-route selection or inbound auto-reply dedup in this stage. In-memory history clears on restart. Seven targeted regression tests added; run on AXM2 before restarting the service and repeat mixed RF/MQTT field traces. No hardware verification yet.

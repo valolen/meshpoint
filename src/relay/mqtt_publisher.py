@@ -55,6 +55,10 @@ class MqttPublisher:
       2) Only packets from whitelisted channels are published
     """
 
+    # Match the native RF relay dedup window; bound gateway memory use.
+    _TRACE_BRIDGE_TTL = 300.0
+    _TRACE_BRIDGE_MAX = 4096
+
     def __init__(
         self,
         config: MqttConfig,
@@ -106,6 +110,8 @@ class MqttPublisher:
         self._downlink_primary = None
         self._downlink_seen = OrderedDict()
         self._own_trace_ids = OrderedDict()
+        # Shared RF/MQTT history for validated foreign directed private traces.
+        self._trace_bridge_seen: OrderedDict[tuple[str, int, int, int], float] = OrderedDict()
         self._trace_gateway_enabled = os.getenv('MESHPOINT_MQTT_TRACE_GATEWAY', '0') == '1'
         self._downlink_pending = 0
 
@@ -204,6 +210,20 @@ class MqttPublisher:
             self._connected = False
             logger.info("MQTT disconnected")
 
+    def _trace_bridge_duplicate(self, identity: tuple[str, int, int, int]) -> bool:
+        now = time.monotonic()
+        while self._trace_bridge_seen:
+            if now - next(iter(self._trace_bridge_seen.values())) < self._TRACE_BRIDGE_TTL:
+                break
+            self._trace_bridge_seen.popitem(last=False)
+        return identity in self._trace_bridge_seen
+
+    def _remember_trace_bridge(self, identity: tuple[str, int, int, int]) -> None:
+        self._trace_bridge_seen[identity] = time.monotonic()
+        self._trace_bridge_seen.move_to_end(identity)
+        while len(self._trace_bridge_seen) > self._TRACE_BRIDGE_MAX:
+            self._trace_bridge_seen.popitem(last=False)
+
     def publish(self, packet: Packet) -> bool:
         """Publish a packet if it passes the two-gate safety check."""
         if not self._connected or not self._client:
@@ -229,6 +249,16 @@ class MqttPublisher:
             # Never reconstruct or mirror private payloads as plaintext.
             if not self._private_packet_allowed(packet, name):
                 return False
+            trace_identity = None
+            if packet.packet_type == PacketType.TRACEROUTE and not own and not is_broadcast(packet):
+                try:
+                    trace_identity = (name, int(packet.source_id, 16),
+                                      int(packet.packet_id, 16), int(packet.destination_id, 16))
+                except (ValueError, TypeError):
+                    return False
+                if self._trace_bridge_duplicate(trace_identity):
+                    logger.info("MQTT trace duplicate suppressed direction=rf-to-mqtt id=%s", packet.packet_id)
+                    return False
             encrypted = replace(packet, encrypted_payload=packet.raw_radio_packet[16:],
                                 remote_channel_name=name)
             if (self._trace_gateway_enabled and packet.packet_type == PacketType.TRACEROUTE
@@ -253,6 +283,8 @@ class MqttPublisher:
                 return False
             result = self._client.publish(msg.topic, msg.payload, qos=1)
             if result.rc == paho_mqtt.MQTT_ERR_SUCCESS:
+                if trace_identity is not None:
+                    self._remember_trace_bridge(trace_identity)
                 self._publish_count += 1
                 self._last_publish_monotonic = time.monotonic()
                 if packet.packet_type == PacketType.TRACEROUTE:
@@ -668,6 +700,12 @@ class MqttPublisher:
             elif (name not in self._channel_keys or key == _DEFAULT_PSK
                   or data.portnum not in (5, 70)):
                 return
+            trace_identity = None
+            if data.portnum == 70 and pkt.to != 0xffffffff:
+                trace_identity = (name, source, pkt.id, pkt.to)
+                if self._trace_bridge_duplicate(trace_identity):
+                    logger.info("MQTT trace duplicate suppressed direction=mqtt-to-local-or-rf id=%08x", pkt.id)
+                    return
             hop_limit = pkt.hop_limit
             body = pkt.encrypted
             if (self._trace_gateway_enabled and data.portnum == 70
@@ -694,6 +732,10 @@ class MqttPublisher:
             if identity in self._downlink_seen:
                 return
             self._downlink_seen[identity] = now
+            # Reserve before scheduling: an RF copy can arrive while delivery
+            # or native TX is pending. The packet is already present on MQTT.
+            if trace_identity is not None:
+                self._remember_trace_bridge(trace_identity)
             self._downlink_pending += 1
             if f"{pkt.to:08x}" == self._node_id:
                 asyncio.create_task(self._deliver_local_downlink(raw, name, pkt.id, data))

@@ -12,11 +12,12 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Acceptance: persistence after restart, cross-client synchronization, migration and controlled relay tests.
 
 ### AXON-002 — OK_TO_MQTT on own outgoing packets
-- Status: source-implemented 2026-12-05; tests and live verification pending.
+- Status: source-implemented 2026-12-05; targeted tests passed and live private MQTT consent switching verified.
 - Implementation: native builders emit optional Data.bitfield (bit 0 consent, bit 1 want_response), including explicit zero. transmit.config_ok_to_mqtt defaults false, persisted via admin Radio configuration and reported in native TCP LoRa config. New packets use current value without restart; foreign frames, local MQTT enable and channel settings unchanged. BLE and client config writes remain deferred.
 - Evidence: src/transmit/meshtastic_builder.py::_serialize_data serializes portnum, payload and optional request_id but does not serialize Data.bitfield. src/relay/mqtt_publisher.py checks decoded ok_to_mqtt for foreign Meshtastic packets. No equivalent global configuration was found in the inspected configuration.
 - Expected: an explicit configurable policy for whether other gateways may publish our own RF packets to MQTT, distinct from local MQTT enable and per-channel uplink/downlink. Verify upstream protobuf bit semantics and defaults before implementation. Apply consistently to applicable locally generated packets; do not alter foreign relayed packets or weaken private-channel safeguards.
 - UI/API: web LoRa setting, truthful TCP/BLE config readback; config writes only after the agreed readback validation and authorization work.
+- Verification: 71 targeted tests and 5 subtests passed on AXM1; AXM2 decoded successive own private MQTT trace requests from AXM1 with ok_to_mqtt true and false after hot configuration changes. Local MQTT remained operational. Independent RF gateway publication, legacy privacy test alignment and BLE readback remain outstanding.
 - Acceptance: protobuf/encrypted round-trip tests for enabled/disabled, field verification with another gateway, privacy regression tests. Do not infer this setting from MQTT connection or uplink state.
 
 ### AXON-003 — Native Meshtastic device roles and rebroadcast policy
@@ -41,8 +42,9 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Acceptance: documented repeatable tests, privacy regression coverage, explicit decision to retain, revise or retire the experimental flag, and verified rollback. Keep this entry open until that decision.
 
 ### AXON-005 — Native Ignore MQTT
-- Status: source-implemented 2026-12-05; tests and live validation pending.
+- Status: source-implemented 2026-12-05; targeted tests passed, local and transit MQTT ON/OFF behavior field-observed.
 - Upstream Router.cpp rejects via_mqtt packets before routing; config.proto LoRaConfig.ignore_mqtt field 104. Native AXON rejects Meshtastic RF frames marked via_mqtt before storage, callbacks, node updates or relay; also blocks direct broker ingress and rechecks scheduled downlink before dispatch. Independent of OK_TO_MQTT and local uplink. Defaults false, persisted via admin Radio, reported over native TCP. Already dispatched TX is not cancelled; existing bridge cache is not cleared when toggled. Does not change LoRaWAN or MeshCore, nor external meshtasticd settings.
+- Verification: owner observed direct MQTT trace and transit trace through AXM1 blocked with Ignore MQTT enabled and restored when disabled, without restart. RF via_mqtt filtering and TCP readback passed automated coverage; independent RF field test and transit logs still pending.
 - Acceptance: test RF and direct broker ingress with both settings, verify own MQTT uplink remains available, persistence and TCP readback. BLE/client writes deferred.
 
 ## Resolved

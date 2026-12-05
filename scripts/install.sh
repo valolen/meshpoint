@@ -158,6 +158,7 @@ apt-get install -y -qq \
     python3-venv \
     python3-pip \
     libsqlite3-dev \
+    sqlite3 \
     i2c-tools
 
 # ── 2. Enable SPI ──────────────────────────────────────────────────

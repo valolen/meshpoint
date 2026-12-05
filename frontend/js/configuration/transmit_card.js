@@ -47,6 +47,19 @@ class TransmitConfigCard {
                         <span class="cfg-field__label">Relay max / minute</span>
                         <input class="cfg-field__input" type="number" min="0" max="600" step="1" data-tx-relay-rate>
                     </label>
+                    <label class="cfg-field cfg-field--toggle">
+                        <input type="checkbox" data-tx-rssi-filter>
+                        <span class="cfg-field__label">Relay RSSI filter enabled</span>
+                    </label>
+                    <label class="cfg-field">
+                        <span class="cfg-field__label">Min relay RSSI (dBm)</span>
+                        <input class="cfg-field__input" type="number" min="-150" max="0" step="any" data-tx-rssi-min>
+                    </label>
+                    <label class="cfg-field">
+                        <span class="cfg-field__label">Max relay RSSI (dBm)</span>
+                        <input class="cfg-field__input" type="number" min="-150" max="0" step="any" data-tx-rssi-max>
+                    </label>
+                    <p class="cfg-card__hint">When disabled, Meshtastic relay ignores RSSI thresholds. Other relay guards remain active; non-Meshtastic relay still uses these thresholds.</p>
                     <div class="cfg-card__actions">
                         <button class="terminal-button terminal-button--primary" type="submit">Save</button>
                     </div>
@@ -60,7 +73,11 @@ class TransmitConfigCard {
         this._dutyEl = this._root.querySelector('[data-tx-duty]');
         this._relayEnable = this._root.querySelector('[data-tx-relay-enable]');
         this._relayRate = this._root.querySelector('[data-tx-relay-rate]');
+        this._rssiFilter = this._root.querySelector('[data-tx-rssi-filter]');
+        this._rssiMin = this._root.querySelector('[data-tx-rssi-min]');
+        this._rssiMax = this._root.querySelector('[data-tx-rssi-max]');
         this._statusEl = this._root.querySelector('[data-tx-status]');
+        this._rssiFilter.addEventListener('change', () => this._syncRssiFields());
         this._form.addEventListener('submit', (e) => this._onSubmit(e));
     }
 
@@ -73,11 +90,31 @@ class TransmitConfigCard {
         if (this._relayRate && tx.relay && tx.relay.max_relay_per_minute != null) {
             this._relayRate.value = tx.relay.max_relay_per_minute;
         }
+        const relay = tx.relay || {};
+        this._rssiFilter.checked = relay.rssi_filter_enabled === true;
+        this._rssiMin.value = relay.min_relay_rssi ?? -110;
+        this._rssiMax.value = relay.max_relay_rssi ?? -50;
+        this._syncRssiFields();
+    }
+
+    _syncRssiFields() {
+        this._rssiMin.disabled = !this._rssiFilter.checked;
+        this._rssiMax.disabled = !this._rssiFilter.checked;
     }
 
     async _onSubmit(event) {
         event.preventDefault();
-        const relay = { enabled: this._relayEnable.checked };
+        const relay = { enabled: this._relayEnable.checked,
+            rssi_filter_enabled: this._rssiFilter.checked };
+        const min = Number(this._rssiMin.value), max = Number(this._rssiMax.value);
+        if (!this._rssiMin.value.trim() || !this._rssiMax.value.trim() ||
+            !Number.isFinite(min) || !Number.isFinite(max) ||
+            min < -150 || max > 0 || min >= max) {
+            this._setStatus('error', 'RSSI range must satisfy -150 ≤ min < max ≤ 0 dBm.');
+            return;
+        }
+        relay.min_relay_rssi = min;
+        relay.max_relay_rssi = max;
         const rateRaw = this._relayRate.value.trim();
         if (rateRaw !== '') {
             const rate = Number(rateRaw);

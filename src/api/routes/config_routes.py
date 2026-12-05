@@ -332,6 +332,9 @@ async def get_config(claims: SessionClaims = Depends(require_auth)):
             "relay": {
                 "enabled": relay.enabled,
                 "max_relay_per_minute": relay.max_relay_per_minute,
+                "rssi_filter_enabled": relay.rssi_filter_enabled,
+                "min_relay_rssi": relay.min_relay_rssi,
+                "max_relay_rssi": relay.max_relay_rssi,
             },
         },
         "relay": {
@@ -410,6 +413,9 @@ async def export_quick_deploy():
 class RelaySettingsUpdate(BaseModel):
     enabled: Optional[bool] = None
     max_relay_per_minute: Optional[int] = None
+    rssi_filter_enabled: Optional[StrictBool] = None
+    min_relay_rssi: Optional[float] = Field(None, ge=-150, le=0)
+    max_relay_rssi: Optional[float] = Field(None, ge=-150, le=0)
 
 
 class TransmitUpdate(BaseModel):
@@ -438,6 +444,14 @@ async def update_transmit(
     tx = _config.transmit
     relay = _config.relay
     restart_needed = False
+
+    if req.relay is not None:
+        r = req.relay
+        if r.min_relay_rssi is not None or r.max_relay_rssi is not None:
+            low = relay.min_relay_rssi if r.min_relay_rssi is None else r.min_relay_rssi
+            high = relay.max_relay_rssi if r.max_relay_rssi is None else r.max_relay_rssi
+            if not -150 <= low < high <= 0:
+                raise HTTPException(400, "RSSI range must satisfy -150 <= min < max <= 0")
 
     if req.enabled is not None:
         tx.enabled = req.enabled
@@ -476,6 +490,12 @@ async def update_transmit(
             relay_updates["max_relay_per_minute"] = req.relay.max_relay_per_minute
             restart_needed = True
 
+        for name in ("rssi_filter_enabled", "min_relay_rssi", "max_relay_rssi"):
+            value = getattr(req.relay, name)
+            if value is not None:
+                relay_updates[name] = value
+                restart_needed = True
+
     try:
         if updates:
             save_section_to_yaml("transmit", updates)
@@ -483,6 +503,10 @@ async def update_transmit(
             save_section_to_yaml("relay", relay_updates)
     except PermissionError as exc:
         raise HTTPException(403, str(exc))
+
+    for name in ("rssi_filter_enabled", "min_relay_rssi", "max_relay_rssi"):
+        if name in relay_updates:
+            setattr(relay, name, relay_updates[name])
 
     # Only enable consent after persistence succeeds.
     if req.config_ok_to_mqtt is not None:

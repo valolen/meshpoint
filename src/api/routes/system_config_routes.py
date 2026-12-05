@@ -6,7 +6,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from src.api.audit import AuditLogWriter
 from src.api.audit.dependencies import get_audit_writer
@@ -61,6 +61,7 @@ class RelayUpdate(BaseModel):
     serial_baud: Optional[int] = Field(None, ge=9600, le=921600)
     max_relay_per_minute: Optional[int] = Field(None, ge=0, le=600)
     burst_size: Optional[int] = Field(None, ge=1, le=50)
+    rssi_filter_enabled: Optional[StrictBool] = None
     min_relay_rssi: Optional[float] = Field(None, ge=-150, le=0)
     max_relay_rssi: Optional[float] = Field(None, ge=-150, le=0)
 
@@ -183,6 +184,11 @@ async def update_relay(
     updates: dict = {}
     relay = _config.relay
     restart_needed = False
+    if req.min_relay_rssi is not None or req.max_relay_rssi is not None:
+        low = relay.min_relay_rssi if req.min_relay_rssi is None else req.min_relay_rssi
+        high = relay.max_relay_rssi if req.max_relay_rssi is None else req.max_relay_rssi
+        if not -150 <= low < high <= 0:
+            raise HTTPException(400, "RSSI range must satisfy -150 <= min < max <= 0")
 
     if req.enabled is not None:
         relay.enabled = req.enabled
@@ -201,14 +207,11 @@ async def update_relay(
     if req.burst_size is not None:
         relay.burst_size = req.burst_size
         updates["burst_size"] = req.burst_size
-    if req.min_relay_rssi is not None:
-        relay.min_relay_rssi = req.min_relay_rssi
-        updates["min_relay_rssi"] = req.min_relay_rssi
-    if req.max_relay_rssi is not None:
-        if req.max_relay_rssi <= relay.min_relay_rssi:
-            raise HTTPException(400, "max_relay_rssi must be greater than min_relay_rssi")
-        relay.max_relay_rssi = req.max_relay_rssi
-        updates["max_relay_rssi"] = req.max_relay_rssi
+    for name in ("rssi_filter_enabled", "min_relay_rssi", "max_relay_rssi"):
+        value = getattr(req, name)
+        if value is not None:
+            updates[name] = value
+            restart_needed = True
 
     if not updates:
         return {"saved": False, "restart_required": False}
@@ -221,6 +224,9 @@ async def update_relay(
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
 
+    for name in ("rssi_filter_enabled", "min_relay_rssi", "max_relay_rssi"):
+        if name in updates:
+            setattr(relay, name, updates[name])
     return {"saved": True, "restart_required": restart_needed, "updates": updates}
 
 

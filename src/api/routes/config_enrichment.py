@@ -109,6 +109,7 @@ def enrich_config_payload(
         "serial_baud": relay.serial_baud,
         "max_relay_per_minute": relay.max_relay_per_minute,
         "burst_size": relay.burst_size,
+        "rssi_filter_enabled": relay.rssi_filter_enabled,
         "min_relay_rssi": relay.min_relay_rssi,
         "max_relay_rssi": relay.max_relay_rssi,
     }

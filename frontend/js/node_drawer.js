@@ -71,7 +71,7 @@ class NodeDrawer {
                     </div>
                 </div>
                 <button class="nd-header__favorite${favClass}"
-                        data-favorite-toggle
+                        data-favorite-toggle ${window.MeshpointNodeFavorites?.canEdit() ? '' : 'disabled'}
                         aria-pressed="${isFav ? 'true' : 'false'}"
                         aria-label="${favTitle}"
                         title="${favTitle}">${favGlyph}</button>
@@ -98,6 +98,7 @@ class NodeDrawer {
         if (!btn) return;
         const isFav = !!(window.MeshpointNodeFavorites
             && window.MeshpointNodeFavorites.has(this._currentNode.node_id));
+        btn.disabled = !window.MeshpointNodeFavorites?.canEdit();
         btn.classList.toggle('nd-header__favorite--on', isFav);
         btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
         const title = isFav ? 'Remove favorite' : 'Add favorite';

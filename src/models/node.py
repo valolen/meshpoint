@@ -31,6 +31,7 @@ class Node:
 
     latest_signal: Optional[SignalMetrics] = None
     latest_telemetry: Optional[Telemetry] = None
+    is_favorite: bool = False
 
     @property
     def has_position(self) -> bool:
@@ -67,6 +68,7 @@ class Node:
             "last_heard": self.last_heard.isoformat(),
             "first_seen": self.first_seen.isoformat(),
             "packet_count": self.packet_count,
+            "is_favorite": self.is_favorite,
             "display_name": self.display_name,
             "has_position": self.has_position,
         }

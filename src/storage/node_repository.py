@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 # manual cleanup minus the 7-day guard (dashboard wipe is explicit user intent).
 PHANTOM_ROW_PREDICATE = """
     packet_count = 0
+    AND is_favorite = 0
     AND (long_name IS NULL OR TRIM(long_name) = '')
     AND (short_name IS NULL OR TRIM(short_name) = '')
 """
@@ -65,6 +66,23 @@ class NodeRepository:
             ),
         )
         await self._db.commit()
+
+    async def favorite_ids(self) -> list[str]:
+        rows = await self._db.fetch_all(
+            "SELECT node_id FROM nodes WHERE is_favorite = 1 ORDER BY node_id"
+        )
+        return [row["node_id"] for row in rows]
+
+    async def set_favorite(self, node_id: str, enabled: bool) -> bool:
+        # Only explicit local user action changes this field, not radio upserts.
+        cursor = await self._db.execute(
+            "UPDATE nodes SET is_favorite = ? WHERE node_id = ?",
+            (int(enabled), node_id),
+        )
+        found = cursor.rowcount > 0
+        await cursor.close()
+        await self._db.commit()
+        return found
 
     async def get_by_id(self, node_id: str) -> Optional[Node]:
         row = await self._db.fetch_one(
@@ -125,7 +143,7 @@ class NodeRepository:
 
     async def get_all(self, limit: int = 500) -> list[Node]:
         rows = await self._db.fetch_all(
-            "SELECT * FROM nodes ORDER BY last_heard DESC LIMIT ?", (limit,)
+            "SELECT * FROM nodes ORDER BY is_favorite DESC, last_heard DESC LIMIT ?", (limit,)
         )
         return [self._row_to_node(r) for r in rows]
 
@@ -210,7 +228,7 @@ class NodeRepository:
                        ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY timestamp DESC) AS rn
                 FROM telemetry
             ) t ON t.node_id = n.node_id AND t.rn = 1
-            ORDER BY n.last_heard DESC
+            ORDER BY n.is_favorite DESC, n.last_heard DESC
             LIMIT ?
             """,
             (limit,),
@@ -277,4 +295,5 @@ class NodeRepository:
             last_heard=datetime.fromisoformat(row["last_heard"]),
             first_seen=datetime.fromisoformat(row["first_seen"]),
             packet_count=row.get("packet_count", 0),
+            is_favorite=bool(row.get("is_favorite", 0)),
         )

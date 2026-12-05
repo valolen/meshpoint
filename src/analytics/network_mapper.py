@@ -51,6 +51,7 @@ class NetworkMapper:
                 "altitude": n.altitude,
                 "protocol": n.protocol,
                 "packet_count": n.packet_count,
+                "is_favorite": n.is_favorite,
                 "last_heard": n.last_heard.isoformat(),
                 "signal": n.latest_signal.to_dict() if n.latest_signal else None,
             }

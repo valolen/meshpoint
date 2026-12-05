@@ -10,7 +10,6 @@ class NodeCards {
     static FILTER_KEYS = new Set(['all', 'direct', 'relayed']);
     static SORT_STORAGE_KEY = 'meshpoint.nodeCards.sortBy';
     static FILTER_STORAGE_KEY = 'meshpoint.nodeCards.filter';
-    static FAVORITES_ONLY_STORAGE_KEY = 'meshpoint.nodeCards.favoritesOnly';
 
     constructor(containerId, onCardClick, actions = {}) {
         this._container = document.getElementById(containerId);
@@ -27,7 +26,7 @@ class NodeCards {
         this._searchQuery = '';
         this._sortBy = this._loadSavedSort();
         this._filter = this._loadSavedFilter();
-        this._favoritesOnly = this._loadSavedFavoritesOnly();
+        this._favoritesOnly = false;
 
         const searchEl = document.getElementById('node-search');
         if (searchEl) {
@@ -63,14 +62,6 @@ class NodeCards {
             : 'all';
     }
 
-    _loadSavedFavoritesOnly() {
-        try {
-            return localStorage.getItem(NodeCards.FAVORITES_ONLY_STORAGE_KEY) === '1';
-        } catch (_e) {
-            return false;
-        }
-    }
-
     _saveSort(value) {
         try { localStorage.setItem(NodeCards.SORT_STORAGE_KEY, value); }
         catch (_e) { /* private mode / quota -- best-effort */ }
@@ -79,12 +70,6 @@ class NodeCards {
     _saveFilter(value) {
         try { localStorage.setItem(NodeCards.FILTER_STORAGE_KEY, value); }
         catch (_e) { /* private mode / quota -- best-effort */ }
-    }
-
-    _saveFavoritesOnly(value) {
-        try {
-            localStorage.setItem(NodeCards.FAVORITES_ONLY_STORAGE_KEY, value ? '1' : '0');
-        } catch (_e) { /* private mode / quota -- best-effort */ }
     }
 
     _wireSort() {
@@ -127,7 +112,6 @@ class NodeCards {
         this._reflectFavoritesToggle(btn);
         btn.addEventListener('click', () => {
             this._favoritesOnly = !this._favoritesOnly;
-            this._saveFavoritesOnly(this._favoritesOnly);
             this._reflectFavoritesToggle(btn);
             this._render();
         });
@@ -395,7 +379,7 @@ class NodeCards {
                 </div>
                 <button type="button"
                         class="nc-card__favorite${favClass}"
-                        data-favorite-toggle
+                        data-favorite-toggle ${window.MeshpointNodeFavorites?.canEdit() ? '' : 'disabled'}
                         aria-label="${favTitle}"
                         aria-pressed="${isFav ? 'true' : 'false'}"
                         title="${favTitle}">${favGlyph}</button>

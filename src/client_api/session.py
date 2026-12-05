@@ -180,6 +180,7 @@ class ClientSession:
                 msg = node_info(num, node["long_name"], node["short_name"],
                                 node["latitude"], node["longitude"], node["altitude"])
                 info = msg.node_info
+                info.is_favorite = bool(node.get("is_favorite", False))
                 info.last_heard = int(datetime.fromisoformat(node["last_heard"]).timestamp())
                 enum_set(info.user, "hw_model", node["hardware_model"])
                 enum_set(info.user, "role", node["role"])

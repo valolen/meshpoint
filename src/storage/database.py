@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS nodes (
     altitude      REAL,
     last_heard    TEXT NOT NULL,
     first_seen    TEXT NOT NULL,
-    packet_count  INTEGER NOT NULL DEFAULT 0
+    packet_count  INTEGER NOT NULL DEFAULT 0,
+    is_favorite   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS packets (
@@ -152,6 +153,11 @@ class DatabaseManager:
         if "role" not in columns:
             await self._connection.execute("ALTER TABLE nodes ADD COLUMN role TEXT")
             logger.info("Migration: added 'role' column to nodes table")
+        if "is_favorite" not in columns:
+            await self._connection.execute(
+                "ALTER TABLE nodes ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0"
+            )
+            logger.info("Migration: added is_favorite column to nodes table")
         if "public_key" not in columns:
             await self._connection.execute(
                 "ALTER TABLE nodes ADD COLUMN public_key TEXT"

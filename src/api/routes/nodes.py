@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, StrictBool
+from src.api.auth.dependencies import require_admin
 
 from src.analytics.network_mapper import NetworkMapper
 from src.storage.node_repository import NodeRepository
@@ -50,6 +52,22 @@ async def map_data():
 @router.get("/summary")
 async def network_summary():
     return await _network_mapper.get_network_summary()
+
+
+@router.get("/favorites")
+async def list_favorites():
+    return {"favorites": await _node_repo.favorite_ids()}
+
+
+class FavoriteUpdate(BaseModel):
+    is_favorite: StrictBool
+
+
+@router.put("/{node_id}/favorite", dependencies=[Depends(require_admin)])
+async def update_favorite(node_id: str, req: FavoriteUpdate):
+    if not await _node_repo.set_favorite(node_id, req.is_favorite):
+        raise HTTPException(status_code=404, detail="Node not found")
+    return {"node_id": node_id, "is_favorite": req.is_favorite}
 
 
 @router.get("/{node_id}/metrics_history")

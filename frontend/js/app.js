@@ -221,6 +221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Establish connection/status immediately. Hydrate the initial snapshot
     // before subscribing the packet widgets so it cannot overwrite live data.
     window.concentratorWS.connect();
+    await window.MeshpointNodeFavorites?.refresh();
     await _loadInitial(nodeMap, nodeCards, packetFeed);
 
     window.concentratorWS.on('packet', (packet) => {
@@ -234,6 +235,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     _checkForUpdate();
 
     setInterval(() => {
+        window.MeshpointNodeFavorites?.refresh();
         _refreshData(nodeMap, nodeCards, packetFeed);
         _updateStats();
     }, 15_000);

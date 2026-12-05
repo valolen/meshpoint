@@ -136,6 +136,24 @@ fi
 
 # ── 1. System packages ─────────────────────────────────────────────
 
+# Bobcat community Armbian images require their board-specific kernel/DTB.
+# Detect board identity, not hostname or the generic Rockchip SoC.
+_is_bobcat_board() {
+    local dt="${1:-/proc/device-tree}"
+    local release="${2:-/etc/armbian-release}"
+    if [ -r "$dt/model" ] && tr -d '\0' < "$dt/model" | grep -iE '^bobcat([[:space:]-]|$)' >/dev/null; then
+        return 0
+    fi
+    if [ -r "$dt/compatible" ] && tr '\0' '\n' < "$dt/compatible" | grep -iE '^bobcat,' >/dev/null; then
+        return 0
+    fi
+    if [ -r "$release" ] && grep -qiE '^BOARD="?bobcat(-|")' "$release"; then
+        return 0
+    fi
+    return 1
+}
+
+
 # Dashboard Apply runs install.sh on every pull. Heal interrupted dpkg
 # before apt (common after a prior apply killed mid-upgrade) and skip
 # full dist-upgrade on existing installs to keep applies fast and reliable.
@@ -147,7 +165,11 @@ if [ "$IS_UPGRADE" = "1" ]; then
 else
     info "Updating system packages..."
     apt-get update -qq
-    apt-get upgrade -y -qq
+    if _is_bobcat_board; then
+        info "Bobcat detected: skipping full system package upgrade (protect board-specific kernel/DTB)"
+    else
+        apt-get upgrade -y -qq
+    fi
 fi
 
 info "Installing build tools and dependencies..."

@@ -90,14 +90,7 @@ sudo apt install -y git
 sudo git clone https://github.com/KMX415/meshpoint.git /opt/meshpoint
 ```
 
-**Before running the installer**, edit `scripts/install.sh` and **comment out**
-the `apt-get upgrade` line. On Bobcat-Armbian, a full distro upgrade can replace
-the pinned kernel and break SPI.
-
-```bash
-sudo nano /opt/meshpoint/scripts/install.sh
-# Comment out: apt-get upgrade -y -qq
-```
+The AXON installer automatically detects Bobcat using the Device Tree model, compatible entries, or Armbian BOARD identifier and skips the full `apt-get upgrade`. Package index refresh and required dependency installation still run. Keep the kernel package holds from Step 1. If using an older installer without this guard, comment out its full upgrade command manually.
 
 Run the installer. **Do not reboot** when it finishes (you still need config):
 
@@ -317,9 +310,7 @@ establish TX/RX or long-running reliability.
 
 ## Upgrades
 
-Use the normal Meshpoint update flow, but **keep `apt-get upgrade` disabled**
-in `install.sh` (or re-comment it after each pull) so the pinned Armbian kernel
-stays in place.
+Use the normal Meshpoint update flow. The AXON installer skips full system package upgrades on detected Bobcat boards and on existing Meshpoint installations. No local edit to install.sh is needed; retain kernel package holds.
 
 ```bash
 cd /opt/meshpoint
@@ -355,7 +346,7 @@ is stable. See [Hardware Matrix > MeshCore USB](HARDWARE-MATRIX.md#meshcore-usb-
 | Long-range / multi-hop soak | More field testing welcome |
 | MeshCore on-board USB OTG | Use powered hub; native OTG not confirmed |
 | G285 hardware | Community-reported working in #137; separate setup above, restart/TX/RX verification pending |
-| `install.sh` without edits | Not supported (kernel upgrade risk) |
+| `install.sh` without edits | AXON installer guards full package upgrades on detected Bobcat boards; other board-specific setup still required |
 | Bluetooth / Meshtastic phone app | Not used; use the Meshpoint web dashboard |
 
 ---
@@ -374,8 +365,7 @@ with antenna connected.
 and the `chmod 660` `ExecStartPre` lines run (see drop-in above).
 
 **Service fails after `apt upgrade`:** Kernel drift. Reflash or restore
-Bobcat-Armbian, re-apply `apt-mark hold`, and avoid uncommenting
-`apt-get upgrade` in `install.sh`.
+Bobcat-Armbian, re-apply `apt-mark hold`, and verify the Bobcat upgrade guard and package holds before running the installer.
 
 For general Meshpoint errors see [COMMON-ERRORS.md](COMMON-ERRORS.md) and
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

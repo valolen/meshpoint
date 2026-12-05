@@ -21,7 +21,9 @@ function fixture() {
     for (const prefix of ['ss-direct', 'ss-mesh']) {
         for (const suffix of ['mi', 'unit', 'detail', 'bar']) add(`${prefix}-${suffix}`);
     }
+    let display = {temperature_unit:'fahrenheit', distance_unit:'imperial', sidebar_custom_text:''};
     const window = {
+        meshpointReadOnly: false,
         StatsChartHost: class {},
         addEventListener(type, fn) {
             if (!listeners.has(type)) listeners.set(type, []);
@@ -30,8 +32,15 @@ function fixture() {
         dispatchEvent(event) { for (const fn of listeners.get(event.type) || []) fn(event); },
     };
     const context = vm.createContext({ window, console,
+        fetch: async (url, opts) => {
+            if (url === '/api/config/display') {
+                if (opts?.method === 'PUT') display = {...display, ...JSON.parse(opts.body)};
+                return {ok:true, json:async () => ({...display})};
+            }
+            return {ok:false};
+        },
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
-        localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
+        localStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
         document: { getElementById: id => elements.get(id) || null,
             querySelectorAll: () => [], addEventListener() {} },
     });
@@ -78,9 +87,10 @@ test('real script order accepts the dropdown change and restores packet sorting'
     assert.equal(f.elements.get('node-sort').value, 'packets');
 });
 
-test('stats range values and labels follow live unit changes without fetching', () => {
+test('stats range values and labels follow confirmed server unit changes', async () => {
     const f = fixture();
     f.load('meshpoint_display_units.js');
+    await f.window.MeshpointDisplayUnits.refresh();
     f.load('stats_tab.js');
     const stats = f.window.statsTab;
     stats._rendered = true;
@@ -90,21 +100,38 @@ test('stats range values and labels follow live unit changes without fetching', 
     assert.equal(text('ss-direct-unit'), 'mi');
     assert.equal(Number(text('ss-mesh-mi')), 10);
     const directBar = f.elements.get('ss-direct-bar').style.width;
-    f.window.MeshpointDisplayUnits.savePrefs({ distance: 'metric' });
+    await f.window.MeshpointDisplayUnits.savePrefs({ distance: 'metric' });
     assert.equal(text('ss-direct-mi'), '1.6');
     assert.equal(text('ss-direct-unit'), 'km');
     assert.equal(text('ss-mesh-mi'), '16');
     assert.equal(text('ss-mesh-unit'), 'km');
     assert.equal(f.elements.get('ss-direct-bar').style.width, directBar);
-    f.window.MeshpointDisplayUnits.savePrefs({ distance: 'imperial' });
+    await f.window.MeshpointDisplayUnits.savePrefs({ distance: 'imperial' });
     assert.equal(text('ss-direct-unit'), 'mi');
     assert.equal(text('ss-direct-mi'), '1.0');
     stats._updateRange({ farthest_direct: { miles: 0.01 } }, { miles: null });
     assert.equal(text('ss-direct-mi'), '53');
     assert.equal(text('ss-direct-unit'), 'ft');
     assert.equal(text('ss-mesh-mi'), '--');
-    f.window.MeshpointDisplayUnits.savePrefs({ distance: 'metric' });
+    await f.window.MeshpointDisplayUnits.savePrefs({ distance: 'metric' });
     assert.equal(text('ss-direct-mi'), '16');
     assert.equal(text('ss-direct-unit'), 'm');
     assert.equal(text('ss-mesh-unit'), 'km');
+});
+
+
+test('shared display settings remove legacy local units and apply sidebar text', async () => {
+    const f = fixture();
+    f.stored.set('meshpoint.displayUnits', '{"temperature":"celsius"}');
+    f.load('meshpoint_display_units.js');
+    assert.equal(f.stored.has('meshpoint.displayUnits'), false);
+    const units = f.window.MeshpointDisplayUnits;
+    assert.equal(await units.refresh(), true);
+    assert.equal(await units.savePrefs({sidebar_custom_text:'AXON', temperature:'celsius'}), true);
+    assert.equal(f.context.document.title, 'AXON');
+    assert.equal(units.formatTemperature(10), '10.0°C');
+    assert.equal(await units.savePrefs({sidebar_custom_text:''}), true);
+    assert.equal(f.context.document.title, 'Meshpoint');
+    f.window.meshpointReadOnly = true;
+    assert.equal(await units.savePrefs({distance:'metric'}), false);
 });

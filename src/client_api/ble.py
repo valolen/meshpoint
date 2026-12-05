@@ -134,6 +134,63 @@ class Advertisement(ServiceInterface):
         logger.info("BLE advertisement released")
 
 
+class PairingAgent(ServiceInterface):
+    """Only allow new pairing during an administrator-opened window."""
+    def __init__(self, owner):
+        super().__init__("org.bluez.Agent1")
+        self.owner = owner
+        self.pending = None
+        self.approval = None
+
+    def check(self, device):
+        if not device.startswith(self.owner.adapter_path + "/dev_") or not self.owner.window_open:
+            raise DBusError("org.bluez.Error.Rejected", "Pairing window closed")
+
+    def clear(self):
+        self.pending = None
+        if self.approval and not self.approval.done():
+            self.approval.set_result(False)
+        self.approval = None
+
+    @method()
+    def Release(self):
+        self.clear()
+
+    @method()
+    def Cancel(self):
+        self.clear()
+
+    @method()
+    def DisplayPasskey(self, device: 'o', passkey: 'u', entered: 'q'):
+        self.check(device)
+        self.pending = {"device": device.rsplit("/", 1)[-1],
+                        "pin": f"{passkey:06d}", "confirm": False}
+
+    @method()
+    async def RequestConfirmation(self, device: 'o', passkey: 'u'):
+        self.check(device)
+        self.clear()
+        approval = asyncio.get_running_loop().create_future()
+        self.approval = approval
+        self.pending = {"device": device.rsplit("/", 1)[-1],
+                        "pin": f"{passkey:06d}", "confirm": True}
+        try:
+            if not await asyncio.wait_for(approval, 45):
+                raise DBusError("org.bluez.Error.Rejected", "Pairing rejected")
+        except asyncio.TimeoutError:
+            raise DBusError("org.bluez.Error.Rejected", "Pairing timed out")
+        finally:
+            self.clear()
+
+    @method()
+    def RequestAuthorization(self, device: 'o'):
+        raise DBusError("org.bluez.Error.Rejected", "PIN required")
+
+    @method()
+    def AuthorizeService(self, device: 'o', uuid: 's'):
+        raise DBusError("org.bluez.Error.Rejected", "No additional services authorized")
+
+
 class BLEServer:
     def __init__(self, session):
         self.session = session
@@ -141,14 +198,22 @@ class BLEServer:
         self.counter = 0
         self.last = b""
         self.peer = None
+        self.ready = False
+        self.generation = 0
+        self.window_open = False
+        self.window_task = None
+        self.agent_manager = None
+        self.agent_registered = False
+        self.adapter_props = None
+        self.agent = PairingAgent(self)
         self.lock = asyncio.Lock()
         self.bus = None
         self.gatt = self.advertising = None
         self.registered = self.advertised = False
-        self.num = Characteristic(self, NUM, ["read", "notify", "encrypt-read"])
+        self.num = Characteristic(self, NUM, ["read", "notify", "encrypt-authenticated-read"])
         self.objects = [(SERVICE, GattService()),
-                        (SERVICE + "/char0", Characteristic(self, TO, ["write", "encrypt-write"])),
-                        (SERVICE + "/char1", Characteristic(self, FROM, ["read", "encrypt-read"])),
+                        (SERVICE + "/char0", Characteristic(self, TO, ["write", "encrypt-authenticated-write"])),
+                        (SERVICE + "/char1", Characteristic(self, FROM, ["read", "encrypt-authenticated-read"])),
                         (SERVICE + "/char2", self.num)]
 
     def peer_for(self, options):
@@ -165,8 +230,59 @@ class BLEServer:
         self.queue.clear()
         self.last = b""
         self.peer = None
+        self.ready = False
+        self.generation += 1
+        self.session.pending.clear() if hasattr(self.session, "pending") else None
+        self.session.recent.clear() if hasattr(self.session, "recent") else None
+        self.session.trace_responses.clear() if hasattr(self.session, "trace_responses") else None
+
+    def enqueue(self, response):
+        payload = response.SerializeToString()
+        if len(payload) > 512 or len(self.queue) >= 5120:
+            logger.warning("BLE queue full or oversized packet; dropping response")
+            return
+        self.queue.append(payload)
+        self.counter = (self.counter + 1) & 0xffffffff
+        if self.num.notifying:
+            self.num.emit_properties_changed({"Value": self.num.Value})
+
+    def on_packet(self, packet):
+        if not self.ready or self.peer is None:
+            return
+        try:
+            response = self.session.packet_response(packet)
+            if response is not None:
+                self.enqueue(response)
+        except Exception:
+            logger.debug("BLE packet forwarding failed", exc_info=True)
+
+    async def close_window(self):
+        self.window_open = False
+        self.agent.clear()
+        task = self.window_task
+        self.window_task = None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+        if self.adapter_props is not None:
+            await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", False))
+
+    async def open_window(self):
+        await self.close_window()
+        await self.adapter_props.call_set("org.bluez.Adapter1", "PairableTimeout", Variant("u", 120))
+        await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", True))
+        self.window_open = True
+        async def expire():
+            await asyncio.sleep(120)
+            await self.close_window()
+        self.window_task = asyncio.create_task(expire())
 
     def changed(self, message):
+        if (message.interface == "org.freedesktop.DBus.Properties"
+                and message.member == "PropertiesChanged" and len(message.body) >= 2
+                and message.body[0] == "org.bluez.Device1"):
+            paired = message.body[1].get("Paired")
+            if paired is not None and paired.value and self.agent.pending and message.path.endswith(self.agent.pending["device"]):
+                self.agent.clear()
         if (message.interface == "org.freedesktop.DBus.Properties"
                 and message.member == "PropertiesChanged"
                 and message.path == self.peer and len(message.body) >= 2
@@ -185,7 +301,15 @@ class BLEServer:
             if kind == "disconnect":
                 self.reset()
                 return
+            if kind == "packet" and self.ready:
+                generation = self.generation
+                response = await self.session.send_packet(request.packet)
+                if self.ready and generation == self.generation:
+                    self.enqueue(response)
+                return
             if kind == "want_config_id":
+                self.ready = False
+                generation = self.generation
                 self.queue.clear()
                 self.last = b""
                 responses = []
@@ -194,18 +318,31 @@ class BLEServer:
                     if len(payload) > 512 or len(responses) >= 5020:
                         raise DBusError("org.bluez.Error.Failed", "Configuration exceeds BLE limits")
                     responses.append(payload)
+                if generation != self.generation:
+                    return
                 self.queue.extend(responses)
+                self.ready = True
                 self.counter = (self.counter + len(responses)) & 0xffffffff
                 if self.num.notifying:
                     self.num.emit_properties_changed({"Value": self.num.Value})
                 logger.info("BLE config snapshot: %d messages", len(responses))
-            # Initial milestone: no RF TX, no live RX, no admin writes.
+            # Admin writes remain unsupported in ClientSession.
 
     async def start(self):
         self.bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
         adapter = os.getenv("MESHPOINT_CLIENT_BLE_ADAPTER", "/org/bluez/hci0")
+        self.adapter_path = adapter
         proxy = self.bus.get_proxy_object("org.bluez", adapter,
                                          await self.bus.introspect("org.bluez", adapter))
+        self.adapter_props = proxy.get_interface("org.freedesktop.DBus.Properties")
+        manager = self.bus.get_proxy_object("org.bluez", "/org/bluez",
+            await self.bus.introspect("org.bluez", "/org/bluez"))
+        self.agent_manager = manager.get_interface("org.bluez.AgentManager1")
+        self.bus.export(ROOT + "/agent", self.agent)
+        await self.agent_manager.call_register_agent(ROOT + "/agent", "DisplayYesNo")
+        self.agent_registered = True
+        await self.agent_manager.call_request_default_agent(ROOT + "/agent")
+        await self.close_window()
         self.gatt = proxy.get_interface("org.bluez.GattManager1")
         self.advertising = proxy.get_interface("org.bluez.LEAdvertisingManager1")
         self.bus.export(ROOT, Objects(self.objects))
@@ -223,13 +360,19 @@ class BLEServer:
         await self.advertising.call_register_advertisement(ROOT + "/advertisement", {})
         self.advertised = True
         self.session.ble_active = True
-        logger.info("Meshtastic BLE GATT advertising as %s (configuration only)", name)
+        logger.info("Meshtastic BLE GATT advertising as %s (RX/TX=%s)", name, self.session.tx_enabled)
 
     async def stop(self):
         self.session.ble_active = False
         self.reset()
         if self.bus is None:
             return
+        try:
+            await self.close_window()
+            if self.agent_registered:
+                await self.agent_manager.call_unregister_agent(ROOT + "/agent")
+        except Exception:
+            logger.debug("BLE agent cleanup failed", exc_info=True)
         try:
             if self.advertised:
                 await self.advertising.call_unregister_advertisement(ROOT + "/advertisement")
@@ -248,10 +391,11 @@ async def start_ble_api(config, identity, pipeline, tx_service, channel_resolver
     if tx_service is None or os.getenv("MESHPOINT_CLIENT_BLE", "0") != "1":
         return None
     service = BLEServer(ClientSession(config, identity, pipeline, tx_service,
-                                      channel_resolver, message_repo=message_repo))
+                                      channel_resolver, tx_enabled=os.getenv("MESHPOINT_CLIENT_BLE_TX", "0") == "1", message_repo=message_repo))
     try:
         await service.start()
     except Exception:
         await service.stop()
         raise
+    pipeline.on_packet(service.on_packet)
     return service

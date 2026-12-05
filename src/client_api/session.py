@@ -244,6 +244,8 @@ class ClientSession:
         msg = mesh_pb2.FromRadio()
         # BlueZ adapter presence alone is not Meshtastic GATT availability.
         msg.config.bluetooth.enabled = self.ble_active
+        if self.ble_active:
+            enum_set(msg.config.bluetooth, "mode", "RANDOM_PIN")
         return msg
 
     def mqtt_config_response(self):

@@ -349,9 +349,11 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         except Exception:
             logger.exception("Meshtastic client API unavailable")
         ble_api = None
+        app.state.ble_api = None
         try:
             from src.client_api.ble import start_ble_api
             ble_api = await start_ble_api(config, identity, pipeline, tx_service, channel_hash_resolver, message_repo)
+            app.state.ble_api = ble_api
             if client_api is not None and ble_api is not None:
                 client_api.session.ble_active = True
         except Exception:
@@ -359,6 +361,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         try:
             yield
         finally:
+            app.state.ble_api = None
             if ble_api is not None:
                 await ble_api.stop()
             if client_api is not None:
@@ -427,6 +430,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.include_router(telemetry_broadcast_routes.router, dependencies=protected)
     app.include_router(mqtt_config_routes.router, dependencies=protected)
     app.include_router(upstream_config_routes.router, dependencies=protected)
+    from src.api.routes import ble_routes
+    app.include_router(ble_routes.router)
     app.include_router(device_config_routes.router, dependencies=protected)
     app.include_router(gps_status.router, dependencies=protected)
     app.include_router(system_config_routes.router, dependencies=protected)

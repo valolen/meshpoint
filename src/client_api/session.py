@@ -2,6 +2,7 @@
 import base64
 import logging
 import math
+import secrets
 import time
 from collections import OrderedDict
 from datetime import datetime
@@ -56,10 +57,11 @@ class ClientSession:
         self.pending = OrderedDict()
         self.recent = OrderedDict()
         self.trace_responses = OrderedDict()
+        self.implicit_acks = OrderedDict()
 
     def _expire_ids(self):
         cutoff = time.monotonic() - 600
-        for cache in (self.pending, self.recent):
+        for cache in (self.pending, self.recent, self.implicit_acks):
             while cache and (next(iter(cache.values()))[-1] < cutoff or len(cache) > 1024):
                 cache.popitem(last=False)
 
@@ -344,9 +346,52 @@ class ClientSession:
             channel = 0
         if not isinstance(channel, int) or not 0 <= channel < min(8, len(names)):
             return None
+        source = int(packet.source_id.lstrip("!"), 16)
+        native_id = int(packet.packet_id, 16)
+        self._expire_ids()
+        # A returned copy of our own broadcast is not a new text message.
+        # Only a matching pending send and an overheard RF relay can
+        # generate a successful local implicit ACK.
+        if source == local and port == ports.PORTNUM_TEXT:
+            own = self.pending.get(native_id)
+            if own is not None:
+                client_id, target, original_port, _ = own
+                sent = self.recent.get(client_id)
+                if (original_port != ports.PORTNUM_TEXT or target != destination
+                        or sent is None or sent[0][:4] !=
+                        (destination, channel, port, packet.raw_app_payload)):
+                    return None
+                if (destination != 0xffffffff or packet.via_mqtt
+                        or packet.capture_source != "concentrator"
+                        or not 0 <= packet.hop_limit < packet.hop_start
+                        or native_id in self.implicit_acks):
+                    return None
+                self.implicit_acks[native_id] = (time.monotonic(),)
+                self._expire_ids()
+                ack = mesh_pb2.FromRadio()
+                out = ack.packet
+                setattr(out, "from", local)
+                out.to = local
+                out.id = secrets.randbelow(0xffffffff) + 1
+                out.channel = channel
+                out.rx_time = int(packet.timestamp.timestamp())
+                out.decoded.portnum = ports.PORTNUM_ROUTING
+                out.decoded.request_id = client_id
+                routing = mesh_pb2.Routing()
+                routing.error_reason = 0
+                out.decoded.payload = routing.SerializeToString()
+                if "relay_node" in out.DESCRIPTOR.fields_by_name:
+                    out.relay_node = packet.relay_node
+                if packet.signal:
+                    if packet.signal.rssi is not None:
+                        out.rx_rssi = round(packet.signal.rssi)
+                    if packet.signal.snr is not None:
+                        out.rx_snr = packet.signal.snr
+                logger.info("Client implicit ACK: native=%08x client=%08x", native_id, client_id)
+                return ack
         msg = mesh_pb2.FromRadio()
         out = msg.packet
-        setattr(out, "from", int(packet.source_id.lstrip("!"), 16))
+        setattr(out, "from", source)
         out.to = destination
         out.id = int(packet.packet_id, 16)
         out.channel = channel

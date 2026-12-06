@@ -235,6 +235,7 @@ class BLEServer:
         self.session.pending.clear() if hasattr(self.session, "pending") else None
         self.session.recent.clear() if hasattr(self.session, "recent") else None
         self.session.trace_responses.clear() if hasattr(self.session, "trace_responses") else None
+        self.session.implicit_acks.clear() if hasattr(self.session, "implicit_acks") else None
 
     def enqueue(self, response):
         payload = response.SerializeToString()

@@ -48,6 +48,23 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Verification: owner observed direct MQTT trace and transit trace through AXM1 blocked with Ignore MQTT enabled and restored when disabled, without restart. RF via_mqtt filtering and TCP readback passed automated coverage; independent RF field test and transit logs still pending.
 - Acceptance: test RF and direct broker ingress with both settings, verify own MQTT uplink remains available, persistence and TCP readback. BLE/client writes deferred.
 
+### AXON-007 — Private-channel DM over MQTT: follow-up interoperability and transport control
+- Status: core feature implemented and field-verified 2026-12-06; follow-up remains open.
+- Commits 25196c5, 47101af, c6ba88d, ce78931: selectable configured DM channel, default 0; own native PKI text published as original ciphertext on selected eligible private topic with Uplink; authenticated destination-only reception with Downlink and Ignore MQTT enforcement. No foreign DM forwarding or plaintext export.
+- Verified: AXM1/AXM2 bidirectional private-channel MQTT DM without direct RF connectivity; Bobcat -> original Meshtastic node delivery confirmed by owner. Primary control did not deliver. Three focused tests passed before broadcast extension; four passed afterward.
+- Remaining: ACK/retry, reverse original firmware/client interoperability, explicit MQTT-only sending if desired (current outgoing native path requires successful RF TX before publication), channel selection outside Web UI. Axon Mesh Control shows Primary for received PKI DM sent through private MQTT channel; separate project, investigate original API metadata before display fix.
+- Security scope: private topic selection and routing policy complement PKI; topic metadata is visible and private-channel PSK does not additionally authenticate the MQTT envelope. No claim of RF silence or quantified security improvement.
+
+### AXON-009 — Persistent message reception transport indicators
+- Status: b39f750 deployed on both Bobcats; MQTT marker and refresh persistence verified on AXM1.
+- Additive received_mqtt/received_rf columns; duplicate updates retain both flags; live WebSocket and API/UI expose MQTT and RF observations. Old MQTT provenance not reconstructed.
+- Remaining: field verification of mixed MQTT/RF marker in both arrival orders, automated migration/repository/UI tests, wider rollout. Prior broadcast test verified one message with RF metrics after MQTT-first arrival, before indicator implementation.
+
 ## Resolved
+
+### AXON-008 — MQTT broadcast TEXT missing from local Messages
+- Fixed by 2d9fe74 on 2026-12-06. Historical versions inspected back to 2026-12-01 were RF-only for broadcast downlink.
+- Accepted broadcast TEXT now delivered locally and forwarded over RF; existing MQTT dedup and Ignore MQTT preserved; local failure does not suppress RF attempt. Other packet types unchanged.
+- Verified on AXM1: four focused tests passed; live same-ID LOCAL OK/TX OK, subsequent RF copy with real signal metrics and one UI message with x2 count. AXM2 subsequently updated. General multi-transport bridge dedup remains separate.
 
 Move entries here only after recording the fixing commit and verification results.

@@ -1,13 +1,13 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-05. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-06. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Source baseline inspected for this handover: c791c50b98100a67f0eb3bd1d4689d14cd84e0d3 (compact Msg Map Trace actions).
+- Latest field checkpoint: b39f75067d66770c480fac6044f7ac1c6443ff9b (MQTT/RF message reception markers), deployed on both AXM1 and AXM2 on 2026-12-06. Earlier sections contain historical checkpoints; prefer the latest dated milestone.
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
 - Mark features as source-implemented, field-tested, or planned; distinguish test results from assumptions. Keep this document current after each meaningful milestone, including latest deployment/test results and next task.
@@ -16,7 +16,7 @@ Read this first when continuing in a new ChatGPT conversation. This is the AXON 
 ## 2. Objective and hardware
 Repurpose cheap Helium-era Bobcat Miner 300 units as AXON Meshtastic base stations, native RF transceivers, local network monitors, MQTT bridges and passive LoRaWAN monitors. Prefer local-first architecture, protocol isolation and independent multi-site operation. Native SX1302 operation does not require an external SX1262.
 - Primary unit: Bobcat Miner 300 G295 (29X), Rockchip RK3566 aarch64, SX1302 concentrator; G295 guide lists 2 GB RAM and 64 GB eMMC. Wi-Fi and Ethernet available.
-- First unit cost EUR 20; second unit purchased EUR 27 including delivery. Second unit deployment and radio tests are not yet confirmed.
+- First unit cost EUR 20; second unit purchased EUR 27 including delivery. Two units (AXM1 and AXM2) are now deployed and field-tested; five Bobcats total are available, four for the owner and one for a friend.
 - Hostname bobcat-29x; recorded OS Armbian-unofficial 26.02 rolling, Debian 12 bookworm, kernel 6.18.4-current-rockchip64. Local timezone Europe/Vilnius.
 - SPI devices /dev/spidev5.0 and /dev/spidev5.1; concentrator on 5.0. Overlay spi5-m1. G295 GPIO 149 reset, 147 TX amplifier rail. Do not apply G285 wiring recipe to G295.
 - G295 installation details: [BOBCAT-300.md](BOBCAT-300.md). The guide's upstream clone/update instructions must be adapted to AXON branch, not main.
@@ -52,7 +52,7 @@ Verified field work per AXON README dated 2026-11-27:
 - Locally addressed MQTT packets delivered/stored locally with capture source mqtt, no fabricated RF metrics, no unnecessary RF retransmission. Own private traceroute sends original encrypted probe to MQTT as well as native RF attempt; echo suppression.
 - MeshRadar allowlist separate from MQTT: Configuration > Advanced > MeshRadar public channels, default LongFast. Upstream requires native concentrator, broadcast, successful default public-key decode and matching allowed channel hash; private/unknown/direct/ambiguous excluded. Public-only packet statistics separate from local mixed roster. Remote log retrieval and remote apply-update handlers disabled. Device registration/basic heartbeat and official MQTT MapReport are separate paths.
 - Private-channel exclusion and public text delivery field-tested. AES-CTR is not authenticated encryption; successful decoding/hash match is not sender authentication. Local MQTT client acceptance is not end-to-end delivery.
-- Open: decoded-envelope downlink, general directed TEXT/PKI MQTT, shared RF/MQTT dedup, ACK/retry and public downlink interoperability, ongoing privacy validation.
+- Open: decoded-envelope downlink, broader directed TEXT/PKI MQTT interoperability, shared RF/MQTT dedup beyond tested paths, ACK/retry and public downlink interoperability, ongoing privacy validation. Own endpoint-only private-channel PKI DM is now implemented and field-tested; see the 2026-12-06 milestone below.
 
 ## 5. Traceroute, NodeDB, frontend and map
 - Local SQLite NodeDB, web UI, MQTT, MeshRadar reported operational on Bobcat. Store true received coding rate, unknown for older captures; prefer actual RF observations for node signal display.
@@ -255,3 +255,25 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 2026-12-05 BLE field checkpoint: official iOS app discovers AXON-AXM1; encrypted pairing/bonding succeeded using temporary bluetoothctl DisplayYesNo agent. App received metadata version 0.8.0 and blocked normal UI (requires >=2.5.14). Owner selected experimental client compatibility identifier 2.7.26 for shared TCP/BLE metadata only; actual Meshpoint release unchanged. Full compatibility not established; no firmware upgrade via client is supported. Permanent pairing agent, complete snapshot and live RX/TX remain pending.
 
 2026-12-05 iOS field checkpoint: after deleting stale bond and re-pairing, owner confirmed connection and visible nodes with compatibility version 2.7.26. ATT Invalid Handle 0x001c observed after service restart; stable handles/cache invalidation still pending. Added experimental BLE live RX and opt-in TX/traceroute via ClientSession, authenticated GATT permissions, permanent DisplayYesNo agent and admin-only 120s pairing window with PIN popup (authenticated polling, no broadcast to viewers). Fixed PIN not implemented: BlueZ DisplayPasskey is stack-assigned and numeric comparison cannot set a fixed PIN. No admin client writes. Hardware validation and regression tests pending.
+
+
+## 2026-12-06 — Private-channel Direct Messages over MQTT and local broadcast reception
+
+**Field milestone:** b39f750, deployed on both AXM1 and AXM2. This is a tested development checkpoint, not a fully qualified release.
+
+### New feature: selectable channel for private Direct Messages
+- Web Messages now provides a channel selector for Meshtastic DMs, using configured channels and defaulting to channel 0. Broadcast and MeshCore behavior unchanged. Commits 25196c5 and 47101af (input binding correction).
+- c6ba88d adds endpoint-only native PKI TEXT over an explicitly selected private secondary MQTT channel. The selected channel determines the encrypted MQTT topic; the original PKI ciphertext, source, destination and packet ID are preserved, with pki_encrypted=true and on-air hash 0x00. Private channel selection does not replace end-to-end PKI encryption with the channel PSK.
+- Security/privacy benefit: explicit private-channel routing, configured Uplink/Downlink, non-default full-length nonzero PSK eligibility, authenticated PKI payload validation and destination-only local delivery. No global PKI topic, no plaintext JSON, no MeshRadar export and no new permission to forward foreign/transit DMs. Existing general MQTT privacy gate remains intact. Channel name and packet metadata are visible to the broker; channel selection is not an additional cryptographic authentication layer or proof of broker access control. No quantified security multiplier is claimed.
+- Useful for communication between sites outside direct RF range, or where users prefer MQTT as the inter-site transport. Current native send path still attempts RF first and publishes the DM after successful native TX; it does not offer a dedicated MQTT-only/no-RF-transmission mode. Receiving Bobcat delivers addressed MQTT DMs locally without retransmitting them over RF. Ignore MQTT blocks ingress, not own uplink.
+- Verification: three focused tests passed after test fixture fix ce78931; AXM1 -> AXM2 and AXM2 -> AXM1 private-channel DM delivery confirmed by owner without direct RF connectivity. AXM1 broker-client publication explicitly logged. Owner also confirmed Bobcat -> original Meshtastic/Raspberry Pi node private-channel DM delivery, while the same experiment through Primary did not deliver. The receiving Axon Mesh Control application displayed channel 0 despite the successful selected-private-channel delivery. Its channel attribution is a separate project task; inspect original API data before changing display. Reverse original-firmware DM with selected private channel, ACK/retry and wider client compatibility remain unverified. No private channel names or message contents recorded here.
+
+### Incoming MQTT broadcast TEXT
+- Historical source comparison (f08e7d9, 8153c98, 03d1d782, 8063dfa) confirmed broadcast MQTT downlink was RF-only, not a regression from the DM feature.
+- 2d9fe74 delivers accepted MQTT broadcast TEXT through the existing local callback as well as native RF TX. One bounded pending slot and existing MQTT dedup reservation; RF forwarding still attempted if local delivery fails. Ignore MQTT preserved. Other packet types and directed DM/traceroute behavior unchanged.
+- AXM1: all four tests in tests/test_mqtt_private_dm.py passed (1.72 s). Live private broadcast logged LOCAL OK then TX OK for the same packet ID; a later RF copy updated RSSI/SNR; one message remained in the UI with count x2. This confirms MQTT-first/RF-second message-level dedup, not general bridge dedup for all traffic.
+
+### Message transport indicators
+- b39f750 adds additive SQLite received_mqtt and received_rf flags, monotonic duplicate updates and WebSocket/API propagation. MQTT-only messages show a green MQTT label; mixed reception is intended to show MQTT plus RF signal metrics. Existing history is preserved; older MQTT provenance is not reconstructed. Historical messages with RSSI are marked as RF by migration.
+- AXM1 owner confirmed MQTT marker visible and persistent after page refresh. AXM2 updated to same revision. Mixed-marker rendering in both arrival orders and automated migration/UI regression tests remain unverified; do not confuse earlier dedup field test with full validation of the new markers.
+- Remaining rollout: preserve local config/identity/database and board-specific settings; verify new units on this branch before wider deployment. No full regression suite or new-board fresh install performed at this checkpoint.

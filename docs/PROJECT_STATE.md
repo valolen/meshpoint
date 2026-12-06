@@ -280,3 +280,6 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 
 
 2026-12-06 BLE field checkpoint: owner reports successful traceroutes from the official iPhone Meshtastic client after the BLE RX/TX update. Text messaging has not been tested; do not mark text RX/TX or message ACK verified. Random PIN popup and restart/reconnect behavior not explicitly confirmed in this report; fixed PIN remains outstanding. No claim about specific RF versus MQTT paths or hop counts without logs.
+
+
+2026-12-06 BLE security decision (owner-approved): drop Fixed PIN from planned scope; do not implement No PIN. Retain authenticated encrypted GATT, administrator-opened 120-second pairing window, stack-generated random passkey and administrator-only Web GUI confirmation/display. Owner also reports successful reconnection with existing bonding data after the update; this is one field observation, not proof of stable GATT handles across all restarts. New-device PIN popup and text RX/TX/ACK still need field verification. Paired-device management and revocation remain planned. No runtime changes in this documentation update.

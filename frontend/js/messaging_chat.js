@@ -36,6 +36,8 @@ class MessagingChat {
         this._container.classList.add('msg-chat--empty');
         this._input.disabled = true;
         this._sendBtn.disabled = true;
+        this._dmChannel.hidden = true;
+        this._dmChannel.disabled = true;
     }
 
     setConversation(convo) {
@@ -84,6 +86,39 @@ class MessagingChat {
             : 'Type a message…';
         if (!isUnmapped && !window.meshpointReadOnly && !window.matchMedia('(max-width: 767px)').matches) this._input.focus();
         this._loadMessages();
+        this._loadDmChannels(convo);
+    }
+
+    async _loadDmChannels(convo) {
+        const select = this._dmChannel;
+        const isDm = !convo.is_broadcast && !(convo.node_id || '').startsWith('broadcast:')
+            && convo.protocol === 'meshtastic' && !window.meshpointReadOnly;
+        select.hidden = !isDm;
+        select.disabled = true;
+        select.replaceChildren(new Option('Channel 0', '0'));
+        if (!isDm) return;
+
+        const generation = this._conversationGeneration;
+        try {
+            const response = await fetch('/api/messages/channels');
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const channels = await response.json();
+            if (generation !== this._conversationGeneration) return;
+            const options = channels.filter(ch => ch.protocol === 'meshtastic'
+                && Number.isInteger(ch.channel) && ch.channel >= 0 && ch.channel <= 7)
+                .sort((a, b) => a.channel - b.channel)
+                .map(ch => new Option(`${ch.channel}: ${ch.name}`, String(ch.channel)));
+            if (!options.some(option => option.value === '0')) {
+                options.unshift(new Option('Channel 0', '0'));
+            }
+            select.replaceChildren(...options);
+            select.value = '0';
+            select.disabled = false;
+        } catch (error) {
+            if (generation === this._conversationGeneration) {
+                console.error('Failed to load DM channels:', error);
+            }
+        }
     }
 
     addMessage(msg) {
@@ -308,7 +343,11 @@ class MessagingChat {
         if (!text || !this._conversation) return;
 
         this._input.value = '';
-        this._onSend(text, this._conversation);
+        const convo = this._dmChannel.hidden ? this._conversation : {
+            ...this._conversation,
+            channel: Number(this._dmChannel.value),
+        };
+        this._onSend(text, convo);
     }
 
     _build() {
@@ -325,6 +364,7 @@ class MessagingChat {
             </div>
             <div class="msg-chat__messages"></div>
             <div class="msg-compose">
+                <select class="msg-compose__input msg-compose__dm-channel" aria-label="Direct message channel" title="Direct message channel" style="flex: 0 1 auto; min-width: 0; max-width: 35%;" hidden disabled><option value="0">Channel 0</option></select>
                 <input class="msg-compose__input" placeholder="Type a message…" disabled maxlength="228" />
                 <button class="msg-compose__send" type="button" disabled>
                     <span class="msg-compose__send-label">Send</span>
@@ -340,6 +380,7 @@ class MessagingChat {
         this._messagesEl = this._container.querySelector('.msg-chat__messages');
         this._input = this._container.querySelector('.msg-compose__input');
         this._sendBtn = this._container.querySelector('.msg-compose__send');
+        this._dmChannel = this._container.querySelector('.msg-compose__dm-channel');
 
         this._renderEmptyState();
         this._setupPaths();

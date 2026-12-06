@@ -59,6 +59,8 @@ The following applications have been field-tested against AXON Meshpoint on Bobc
 | SocialMesh | BLE | OK | OK | OK |
 | Meshhessen Client 1.6.2 | TCP 4403 | OK | OK | OK |
 
+**Configuration access is intentionally limited:** TCP and BLE clients can read only a supported subset of the node configuration. Configuration writes, changes and saving settings from external Meshtastic clients are not supported. Use the native AXON Meshpoint Web GUI to manage settings. Whether to implement full client-side configuration management remains undecided; it is not a committed roadmap feature.
+
 These are basic interoperability checks, not certification of every client feature. Untested transports are not listed. Native RF implicit ACK and client text deduplication are implemented; reliable retransmission, timeout reporting, full direct-message ACK validation and new-device BLE pairing UI validation remain open. BLE uses an administrator-controlled random-PIN pairing window; fixed PIN and no-PIN modes are excluded. TCP is opt-in and limited to trusted networks, but does not yet authenticate clients.
 
 ### Documentation

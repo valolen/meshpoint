@@ -203,6 +203,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         if tx_service is not None and pipeline.mqtt_publisher is not None:
             pipeline.mqtt_publisher.set_local_node_id(tx_service.source_node_id)
             tx_service.set_mqtt_trace_publisher(pipeline.mqtt_publisher.publish_own_private_trace)
+            pipeline.mqtt_publisher.configure_private_dm(pipeline._crypto)
+            tx_service.set_mqtt_dm_publisher(pipeline.mqtt_publisher.publish_own_private_dm)
 
         mc_source = _find_meshcore_source(pipeline)
         meshcore_tx_ref = None

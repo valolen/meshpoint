@@ -81,6 +81,7 @@ class TxService:
         self._wrapper = wrapper
         self._native_tx_lock = asyncio.Lock()
         self._mqtt_trace_publish = None
+        self._mqtt_dm_publish = None
         self._last_discovery_request = None
         self._native_send_tasks = set()
         self._crypto = crypto
@@ -424,6 +425,15 @@ class TxService:
         result_code = await self._send_native(tx_pkt, airtime_ms)
 
         if result_code == 0:
+            # Only own native PKI TEXT on an explicitly selected secondary
+            # channel. MQTT policy and ciphertext validation live in publisher.
+            if (self._mqtt_dm_publish is not None and channel > 0
+                    and dest_int != BROADCAST_ADDR_MT and recipient_pubkey
+                    and echo_hash is None):
+                try:
+                    self._mqtt_dm_publish(packet_bytes, channel)
+                except Exception:
+                    logger.exception("MQTT own DM publish callback failed")
             return SendResult(
                 success=True,
                 protocol="meshtastic",
@@ -483,6 +493,9 @@ class TxService:
             return SendResult(success=False, protocol="meshtastic", error="ACK build failed")
 
         return await self._send_built_packet(packet_bytes, packet_id, label="routing ACK")
+
+    def set_mqtt_dm_publisher(self, callback) -> None:
+        self._mqtt_dm_publish = callback
 
     def set_mqtt_trace_publisher(self, callback) -> None:
         self._mqtt_trace_publish = callback

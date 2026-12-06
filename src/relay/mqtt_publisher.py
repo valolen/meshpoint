@@ -3,7 +3,7 @@
 Gate 1: mqtt.enabled must be true (off by default).
 Gate 2: only packets from channels listed in publish_channels are published.
 
-Only broadcasts are eligible, regardless of channel. A separate packet copy
+Ordinary packet publishing retains the destination privacy gate. A separate packet copy
 applies location privacy before protobuf, JSON, or Home Assistant output.
 
 Supports dual-protocol publishing (Meshtastic + MeshCore) with optional
@@ -112,6 +112,7 @@ class MqttPublisher:
         self._downlink_primary = None
         self._downlink_seen = OrderedDict()
         self._own_trace_ids = OrderedDict()
+        self._private_dm_crypto = None
         # Shared RF/MQTT history for validated foreign directed private traces.
         self._trace_bridge_seen: OrderedDict[tuple[str, int, int, int], float] = OrderedDict()
         self._trace_gateway_enabled = os.getenv('MESHPOINT_MQTT_TRACE_GATEWAY', '0') == '1'
@@ -372,6 +373,83 @@ class MqttPublisher:
                 continue
             targets.append((channel_index, name, bits))
         return targets
+
+    def configure_private_dm(self, crypto) -> None:
+        """Bind native PKI crypto for endpoint-only private MQTT text."""
+        self._private_dm_crypto = crypto
+
+    def _private_dm_channel_allowed(self, name: str, direction: str) -> bool:
+        # A named private secondary channel is a routing policy, not PKI
+        # authentication. Never use public/default channels or the global PKI topic.
+        if (not name or name == "PKI" or any(c in name for c in "/+#")
+                or name not in self._channel_keys
+                or self._channel_policies.get(name, {}).get(direction) is not True):
+            return False
+        try:
+            key = base64.b64decode(self._channel_keys[name], validate=True)
+        except (ValueError, TypeError):
+            return False
+        return len(key) in (16, 32) and any(key) and key != _DEFAULT_PSK
+
+    def _decode_private_dm(self, ciphertext: bytes, pid: int, source: int, peer: int):
+        """Authenticate the original PKI ciphertext; never fall back to PSK."""
+        from meshtastic.protobuf.mesh_pb2 import Data
+        crypto = self._private_dm_crypto
+        if crypto is None or not crypto.has_pki():
+            return None
+        peer_key = crypto.lookup_public_key(peer)
+        if not peer_key:
+            return None
+        plain = crypto.decrypt_meshtastic_pki(ciphertext, pid, source, peer_key)
+        if plain is None:
+            return None
+        data = Data.FromString(plain)
+        if data.portnum != 1 or not data.payload or len(data.payload) > 228:
+            return None
+        if not data.payload.decode("utf-8").strip():
+            return None
+        return data
+
+    def publish_own_private_dm(self, raw: bytes, channel: int) -> bool:
+        """Publish only original, locally generated PKI text on the selected topic."""
+        if not self._config.enabled or not self._connected or not self._client:
+            return False
+        names = list(self._channel_keys)
+        if not 1 <= channel <= len(names) or not 28 < len(raw) <= 255:
+            return False
+        name = names[channel - 1]
+        if not self._private_dm_channel_allowed(name, "uplink_enabled"):
+            return False
+        try:
+            from meshtastic.protobuf.mqtt_pb2 import ServiceEnvelope
+            dest, source, pid = struct.unpack("<III", raw[:12])
+            flags, channel_hash = raw[12:14]
+            if (f"{source:08x}" != self._node_id or not pid or channel_hash != 0
+                    or flags & 0x10 or not 0 < dest < 0xffffffff or dest == source
+                    or (flags & 7) > ((flags >> 5) & 7)):
+                return False
+            if self._decode_private_dm(raw[16:], pid, source, dest) is None:
+                return False
+            packet = Packet(packet_id=f"{pid:08x}", source_id=f"{source:08x}",
+                            destination_id=f"{dest:08x}", protocol=Protocol.MESHTASTIC,
+                            packet_type=PacketType.TEXT, hop_limit=flags & 7,
+                            hop_start=(flags >> 5) & 7, want_ack=bool(flags & 8),
+                            channel_hash=0, encrypted_payload=raw[16:],
+                            remote_channel_name=name, capture_source="mqtt_local")
+            msg = self._mt_formatter._format_encrypted(packet)
+            if msg is None:
+                return False
+            env = ServiceEnvelope.FromString(msg.payload)
+            env.packet.pki_encrypted = True
+            if self._client.publish(msg.topic, env.SerializeToString(), qos=1).rc != 0:
+                return False
+            self._publish_count += 1
+            self._last_publish_monotonic = time.monotonic()
+            logger.info("MQTT own private DM published channel=%s id=%08x dest=%08x", name, pid, dest)
+            return True
+        except Exception:
+            logger.exception("MQTT own private DM publish failed")
+            return False
 
     def publish_own_private_trace(self, raw: bytes, channel: int) -> bool:
         """Publish an original locally generated traceroute without RF loopback."""
@@ -693,17 +771,29 @@ class MqttPublisher:
             # altered decoded payload under an existing source/id nonce.
             if not pkt.HasField("encrypted") or not pkt.encrypted:
                 return
-            if pkt.channel != channel_hash:
-                return
-            nonce = struct.pack("<QI", pkt.id, source) + bytes(4)
-            decryptor = Cipher(algorithms.AES(key), modes.CTR(nonce)).decryptor()
-            data = Data.FromString(decryptor.update(pkt.encrypted) + decryptor.finalize())
-            if pkt.to == 0xffffffff:
-                if data.portnum not in (1, 3, 4, 67):
+            if pkt.pki_encrypted:
+                # Endpoint-only DM: no MQTT-to-RF forwarding, even for known peers.
+                if (pkt.channel != 0 or f"{pkt.to:08x}" != self._node_id
+                        or self._downlink_local is None
+                        or not self._private_dm_channel_allowed(name, "downlink_enabled")
+                        or not 12 < len(pkt.encrypted) <= 239):
                     return
-            elif (name not in self._channel_keys or key == _DEFAULT_PSK
-                  or data.portnum not in (5, 70)):
-                return
+                data = self._decode_private_dm(pkt.encrypted, pkt.id, source, source)
+                if data is None:
+                    return
+                channel_hash = 0
+            else:
+                if pkt.channel != channel_hash:
+                    return
+                nonce = struct.pack("<QI", pkt.id, source) + bytes(4)
+                decryptor = Cipher(algorithms.AES(key), modes.CTR(nonce)).decryptor()
+                data = Data.FromString(decryptor.update(pkt.encrypted) + decryptor.finalize())
+                if pkt.to == 0xffffffff:
+                    if data.portnum not in (1, 3, 4, 67):
+                        return
+                elif (name not in self._channel_keys or key == _DEFAULT_PSK
+                      or data.portnum not in (5, 70)):
+                    return
             trace_identity = None
             if data.portnum == 70 and pkt.to != 0xffffffff:
                 trace_identity = (name, source, pkt.id, pkt.to)

@@ -184,6 +184,14 @@ apt-get install -y -qq \
     sqlite3 \
     i2c-tools
 
+# Bobcat native BLE uses BlueZ on the existing board Bluetooth adapter.
+# Do not install or activate Bluetooth on unrelated platforms here.
+if _is_bobcat_board; then
+    info "Bobcat detected: ensuring BlueZ is installed..."
+    apt-get install -y -qq bluez
+    systemctl enable --now bluetooth.service
+fi
+
 # ── 2. Enable SPI ──────────────────────────────────────────────────
 
 info "Enabling SPI interface..."
@@ -202,8 +210,8 @@ raspi-config nonint do_serial_hw 0 2>/dev/null || warn "raspi-config UART failed
 info "Disabling serial console (needed for GPS on /dev/ttyAMA0)..."
 raspi-config nonint do_serial_cons 1 2>/dev/null || warn "raspi-config serial console failed"
 
-# Disable Bluetooth on primary UART so GPS gets /dev/ttyAMA0
-if [ -f "$BOOT_CONFIG" ]; then
+# Raspberry Pi: free primary UART for GPS. Never disable Bobcat Bluetooth.
+if ! _is_bobcat_board && [ -f "$BOOT_CONFIG" ]; then
     if ! grep -q "dtoverlay=disable-bt" "$BOOT_CONFIG"; then
         info "Adding dtoverlay=disable-bt to ${BOOT_CONFIG}"
         echo "" >> "$BOOT_CONFIG"

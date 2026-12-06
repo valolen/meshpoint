@@ -39,6 +39,8 @@ class Message:
     snr: float | None = None
     rx_count: int = 1
     heard_repeats: int | None = None
+    received_mqtt: bool = False
+    received_rf: bool = False
 
     def to_dict(self) -> dict:
         d = {
@@ -54,6 +56,8 @@ class Message:
             "packet_id": self.packet_id,
             "rx_count": self.rx_count,
             "heard_repeats": self.heard_repeats,
+            "received_mqtt": self.received_mqtt,
+            "received_rf": self.received_rf,
         }
         if self.rssi is not None:
             d["rssi"] = round(self.rssi, 1)
@@ -173,6 +177,8 @@ class MessageRepository:
         direction: str = "received",
         rssi: float | None = None,
         snr: float | None = None,
+        received_mqtt: bool = False,
+        received_rf: bool = False,
     ) -> tuple[int, bool]:
         """Record an inbound message. Returns (row_id, is_duplicate).
 
@@ -185,19 +191,18 @@ class MessageRepository:
                 (packet_id,),
             )
             if existing:
-                new_count = (existing["rx_count"] or 1) + 1
                 better_signal = rssi is not None and (
                     existing["rssi"] is None or rssi > existing["rssi"]
                 )
                 if better_signal:
                     await self._db.execute(
-                        "UPDATE messages SET rssi=?, snr=?, rx_count=? WHERE id=?",
-                        (rssi, snr, new_count, existing["id"]),
+                        "UPDATE messages SET rssi=?, snr=?, rx_count=rx_count+1, received_mqtt=MAX(received_mqtt, ?), received_rf=MAX(received_rf, ?) WHERE id=?",
+                        (rssi, snr, int(received_mqtt), int(received_rf), existing["id"]),
                     )
                 else:
                     await self._db.execute(
-                        "UPDATE messages SET rx_count=? WHERE id=?",
-                        (new_count, existing["id"]),
+                        "UPDATE messages SET rx_count=rx_count+1, received_mqtt=MAX(received_mqtt, ?), received_rf=MAX(received_rf, ?) WHERE id=?",
+                        (int(received_mqtt), int(received_rf), existing["id"]),
                     )
                 await self._db.commit()
                 return existing["id"], True
@@ -206,10 +211,10 @@ class MessageRepository:
         cursor = await self._db.execute(
             """INSERT INTO messages
                (direction, text, node_id, node_name, protocol,
-                channel, timestamp, status, packet_id, rssi, snr)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                channel, timestamp, status, packet_id, rssi, snr, received_mqtt, received_rf)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (direction, text, node_id, node_name, protocol,
-             channel, now, "delivered", packet_id, rssi, snr),
+             channel, now, "delivered", packet_id, rssi, snr, int(received_mqtt), int(received_rf)),
         )
         await self._db.commit()
         return cursor.lastrowid, False
@@ -340,6 +345,8 @@ class MessageRepository:
             snr=row.get("snr"),
             rx_count=row.get("rx_count") or 1,
             heard_repeats=row.get("heard_repeats"),
+            received_mqtt=bool(row.get("received_mqtt")),
+            received_rf=bool(row.get("received_rf")),
         )
 
 

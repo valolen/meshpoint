@@ -106,7 +106,9 @@ CREATE TABLE IF NOT EXISTS messages (
     snr           REAL,
     rx_count      INTEGER NOT NULL DEFAULT 1,
     heard_repeats INTEGER,
-    heard_paths TEXT
+    heard_paths TEXT,
+    received_mqtt INTEGER NOT NULL DEFAULT 0,
+    received_rf INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_node ON messages(node_id);
@@ -183,6 +185,12 @@ class DatabaseManager:
             await self._connection.execute(
                 "ALTER TABLE messages ADD COLUMN heard_repeats INTEGER"
             )
+
+        if msg_cols and "received_mqtt" not in msg_cols:
+            await self._connection.execute("ALTER TABLE messages ADD COLUMN received_mqtt INTEGER NOT NULL DEFAULT 0")
+        if msg_cols and "received_rf" not in msg_cols:
+            await self._connection.execute("ALTER TABLE messages ADD COLUMN received_rf INTEGER NOT NULL DEFAULT 0")
+            await self._connection.execute("UPDATE messages SET received_rf=1 WHERE direction != 'sent' AND rssi IS NOT NULL")
 
         await self._cleanup_cross_protocol_name_contamination()
         await self._cleanup_meshcore_placeholder_names()

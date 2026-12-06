@@ -631,24 +631,27 @@ class MessagingChat {
         return bubble;
     }
 
-    updateBubbleSignal(packetId, rssi, snr, rxCount) {
+    updateBubbleSignal(packetId, rssi, snr, rxCount, receivedMqtt, receivedRf) {
+        const msg = this._messages.find(item => item.packet_id === packetId);
+        if (!msg) return;
+        msg.received_mqtt = !!(msg.received_mqtt || receivedMqtt);
+        msg.received_rf = !!(msg.received_rf || receivedRf);
+        msg.rx_count = Math.max(msg.rx_count || 1, rxCount || 1);
+        if (rssi != null && (msg.rssi == null || rssi >= msg.rssi)) {
+            msg.rssi = rssi;
+            msg.snr = snr;
+        }
         const bubble = this._messagesEl.querySelector(`[data-pkt-id="${packetId}"]`);
-        if (!bubble) return;
-
-        const meta = bubble.querySelector('.msg-bubble__meta');
-        if (!meta) return;
-
-        const sig = meta.querySelector('.msg-signal');
-        if (sig) sig.remove();
-        const rx = meta.querySelector('.msg-rx-count');
-        if (rx) rx.remove();
-
-        const fakeMsg = { direction: 'received', rssi, snr, rx_count: rxCount };
-        meta.insertAdjacentHTML('beforeend', this._buildSignalHtml(fakeMsg));
+        const meta = bubble?.querySelector('.msg-bubble__meta');
+        if (meta) meta.innerHTML = this._buildMetaHtml(msg);
     }
 
     _buildSignalHtml(msg) {
-        if (msg.direction === 'sent' || msg.rssi == null) return '';
+        if (msg.direction === 'sent') return '';
+        const mqtt = msg.received_mqtt ? '<span class="msg-signal__val" title="Received locally through MQTT" style="color: #22a06b; font-weight: 600;">MQTT</span> ' : '';
+        const rxStr = (msg.rx_count || 1) > 1
+            ? `<span class="msg-rx-count" title="Received copies (MQTT and RF)">×${msg.rx_count}</span>` : '';
+        if (msg.rssi == null) return mqtt + (msg.received_rf ? '<span title="Received over radio">RF</span> ' : '') + rxStr;
 
         const rssi = msg.rssi;
         const snr = msg.snr;
@@ -662,10 +665,7 @@ class MessagingChat {
         }
 
         const snrStr = snr != null ? ` · ${snr.toFixed(1)} dB` : '';
-        const rxStr = (msg.rx_count || 1) > 1
-            ? `<span class="msg-rx-count" title="Received via ${msg.rx_count} RF paths">×${msg.rx_count}</span>`
-            : '';
-        return `<span class="msg-signal msg-signal--${cls}">${bars}<span class="msg-signal__val">${rssi.toFixed(1)}${snrStr}</span></span>${rxStr}`;
+        return `${mqtt}<span class="msg-signal msg-signal--${cls}">${bars}<span class="msg-signal__val">${rssi.toFixed(1)}${snrStr}</span></span>${rxStr}`;
     }
 
     _insertDaySeparator(ts) {

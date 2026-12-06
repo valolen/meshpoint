@@ -1592,16 +1592,20 @@ def _setup_message_interception(
                 channel=message_channel,
                 rssi=rssi,
                 snr=snr,
+                received_mqtt=packet.capture_source == 'mqtt',
+                received_rf=packet.capture_source == 'concentrator' or rssi is not None,
             )
             if is_dup:
                 row = await message_repo._db.fetch_one(
-                    "SELECT rx_count, rssi, snr FROM messages WHERE id=?",
+                    "SELECT rx_count, rssi, snr, received_mqtt, received_rf FROM messages WHERE id=?",
                     (row_id,),
                 )
                 await ws_manager.broadcast("message_updated", {
                     "packet_id": packet.packet_id or "",
                     "node_id": node_id,
                     "rx_count": row["rx_count"] if row else 2,
+                    "received_mqtt": bool(row["received_mqtt"]) if row else False,
+                    "received_rf": bool(row["received_rf"]) if row else False,
                     "rssi": round(row["rssi"], 1) if row and row["rssi"] else None,
                     "snr": round(row["snr"], 1) if row and row["snr"] else None,
                 })
@@ -1626,6 +1630,8 @@ def _setup_message_interception(
                     "source_id": packet.source_id or "",
                     "destination_id": packet.destination_id or "",
                 }
+                ws_payload["received_mqtt"] = packet.capture_source == "mqtt"
+                ws_payload["received_rf"] = packet.capture_source == "concentrator" or rssi is not None
                 if rssi is not None:
                     ws_payload["rssi"] = round(rssi, 1)
                 if snr is not None:

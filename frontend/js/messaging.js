@@ -214,6 +214,8 @@ class MessagingPanel {
                     source_id: data.source_id || '',
                     destination_id: data.destination_id || '',
                 };
+                msg.received_mqtt = !!data.received_mqtt;
+                msg.received_rf = !!data.received_rf;
                 if (data.rssi != null) msg.rssi = data.rssi;
                 if (data.snr != null) msg.snr = data.snr;
                 this._chat.addMessage(msg);
@@ -245,7 +247,7 @@ class MessagingPanel {
         window.concentratorWS.on('message_updated', (data) => {
             if (this._activeConvo && data.node_id === this._activeConvo.node_id) {
                 this._chat.updateBubbleSignal(
-                    data.packet_id, data.rssi, data.snr, data.rx_count
+                    data.packet_id, data.rssi, data.snr, data.rx_count, data.received_mqtt, data.received_rf
                 );
             }
         });

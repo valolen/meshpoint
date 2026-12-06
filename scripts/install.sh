@@ -128,6 +128,7 @@ _upgrade_refresh_python_deps() {
     "$pip" install --upgrade pip -q
     "$pip" install -r "$req" -q
     "$pip" install pyserial -q
+    "${MESHPOINT_DIR}/venv/bin/python" -c 'import dbus_next'
 }
 
 if [ "$IS_UPGRADE" = "1" ]; then
@@ -561,6 +562,9 @@ source "${MESHPOINT_DIR}/venv/bin/activate"
 pip install --upgrade pip -q
 pip install -r "${MESHPOINT_DIR}/requirements.txt" -q
 pip install pyserial -q
+# BLE Client API dependency is declared in requirements.txt; verify the venv.
+info "Verifying BLE Python dependency (dbus-next)..."
+"${MESHPOINT_DIR}/venv/bin/python" -c 'import dbus_next'
 
 # Configuration → Firmware flash (Meshtastic / MeshCore) needs esptool
 # in the Meshpoint venv. Always install here: do not skip when a system

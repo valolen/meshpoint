@@ -10,6 +10,19 @@ info() { echo "[post_update] $*"; }
 
 CHANGED=0
 
+# BLE Client API was added after some existing installations were provisioned.
+# A manual git pull alone does not install Python dependencies. Keep this
+# migration targeted and idempotent; use the existing virtual environment.
+VENV_PYTHON="${MESHPOINT_DIR}/venv/bin/python"
+if [ -x "$VENV_PYTHON" ]; then
+    if ! "$VENV_PYTHON" -c 'import dbus_next' >/dev/null 2>&1; then
+        info "Installing missing BLE dependency (dbus-next)..."
+        "$VENV_PYTHON" -m pip install 'dbus-next>=0.2.3,<0.3'
+        "$VENV_PYTHON" -c 'import dbus_next'
+        CHANGED=1
+    fi
+fi
+
 # ── 1. Sudoers rule ─────────────────────────────────────────────────
 SUDOERS_SRC="${MESHPOINT_DIR}/config/sudoers-meshpoint"
 SUDOERS_DST="/etc/sudoers.d/meshpoint"

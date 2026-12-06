@@ -833,10 +833,25 @@ class MqttPublisher:
             self._downlink_pending += 1
             if f"{pkt.to:08x}" == self._node_id:
                 asyncio.create_task(self._deliver_local_downlink(raw, name, pkt.id, data))
+            elif pkt.to == 0xffffffff and data.portnum == 1 and self._downlink_local is not None:
+                asyncio.create_task(self._deliver_broadcast_text(raw, name, pkt.id, data))
             else:
                 asyncio.create_task(self._transmit_downlink(raw, name, pkt.id))
         except (ValueError, TypeError, AttributeError, DecodeError):
             logger.debug("MQTT downlink rejected malformed envelope")
+
+    async def _deliver_broadcast_text(self, raw, name, packet_id, data):
+        """One reserved downlink slot; display locally and retain native RF TX."""
+        try:
+            if not self._ignore_mqtt():
+                await self._downlink_local(raw, name, data)
+                logger.info("MQTT downlink LOCAL OK channel=%s id=%08x", name, packet_id)
+        except Exception:
+            logger.exception("MQTT broadcast local delivery failed")
+        finally:
+            # RF forwarding keeps its original independent error handling,
+            # Ignore MQTT check and pending-slot release.
+            await self._transmit_downlink(raw, name, packet_id)
 
     async def _deliver_local_downlink(self, raw, name, packet_id, data):
         try:

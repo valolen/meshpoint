@@ -132,3 +132,49 @@ def test_ordinary_foreign_dm_remains_blocked():
                     decrypted=True, remote_channel_name=NAME)
     assert not pub.publish(packet)
     pub._client.publish.assert_not_called()
+
+
+def test_broadcast_text_local_and_rf_once():
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from src.relay.channel_resolver import _xor_hash
+
+    async def run():
+        _, b = _crypto_pair()
+        key = base64.b64decode(KEY)
+        for port, local_expected, rf_expected, ignore, local_error in (
+            (1, 1, 1, False, False),
+            (1, 1, 1, False, True),
+            (3, 0, 1, False, False),
+            (1, 0, 0, True, False),
+        ):
+            receiver = _publisher(B, b)
+            tx = Mock()
+            tx.send_mqtt_downlink = AsyncMock(return_value=SimpleNamespace(success=True))
+            local = AsyncMock(side_effect=RuntimeError("test local failure") if local_error else None)
+            receiver.configure_downlink(tx, "LongFast", "AQ==", local_receive=local)
+            env = ServiceEnvelope(channel_id=NAME, gateway_id=f"!{A:08x}")
+            pkt = env.packet
+            setattr(pkt, "from", A)
+            pkt.to = 0xffffffff
+            pkt.id = 456
+            pkt.hop_limit = pkt.hop_start = 3
+            pkt.channel = _xor_hash(NAME, key)
+            plain = Data(portnum=port, payload=b"hello").SerializeToString()
+            enc = Cipher(algorithms.AES(key), modes.CTR(struct.pack("<QI", pkt.id, A) + bytes(4))).encryptor()
+            pkt.encrypted = enc.update(plain) + enc.finalize()
+            topic = f"{receiver._topic_prefix}/2/e/{NAME}/{env.gateway_id}"
+            receiver._ignore_mqtt = lambda: ignore
+            payload = env.SerializeToString()
+            receiver._accept_downlink(topic, payload)
+            receiver._accept_downlink(topic, payload)
+            await asyncio.sleep(0)
+            assert local.await_count == local_expected
+            assert tx.send_mqtt_downlink.await_count == rf_expected
+            assert receiver._downlink_pending == 0
+            if local_expected:
+                raw, name, data = local.await_args.args
+                assert name == NAME and data.payload == b"hello"
+                assert raw == tx.send_mqtt_downlink.await_args.args[0]
+                assert raw[16:] == pkt.encrypted and raw[12] & 0x10
+
+    asyncio.run(run())

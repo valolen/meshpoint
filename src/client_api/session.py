@@ -58,6 +58,7 @@ class ClientSession:
         self.recent = OrderedDict()
         self.trace_responses = OrderedDict()
         self.implicit_acks = OrderedDict()
+        self.text_responses = OrderedDict()
 
     def _expire_ids(self):
         cutoff = time.monotonic() - 600
@@ -389,6 +390,23 @@ class ClientSession:
                         out.rx_snr = packet.signal.snr
                 logger.info("Client implicit ACK: native=%08x client=%08x", native_id, client_id)
                 return ack
+        # A text message can reach the concentrator through MQTT and RF,
+        # or through several RF relays. Keep all capture records but send
+        # only one copy to each client transport session.
+        if port == ports.PORTNUM_TEXT:
+            key = (source, native_id)
+            now = time.monotonic()
+            while self.text_responses and (
+                next(iter(self.text_responses.values())) < now - 600
+            ):
+                self.text_responses.popitem(last=False)
+            if key in self.text_responses:
+                logger.debug("Client duplicate text suppressed: source=%08x native=%08x",
+                             source, native_id)
+                return None
+            self.text_responses[key] = now
+            while len(self.text_responses) > 4096:
+                self.text_responses.popitem(last=False)
         msg = mesh_pb2.FromRadio()
         out = msg.packet
         setattr(out, "from", source)

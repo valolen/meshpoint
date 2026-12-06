@@ -378,7 +378,7 @@ class MessagingChat {
         this._headerBadge = this._container.querySelector('.msg-chat__protocol-badge');
         this._headerAvatar = this._container.querySelector('.msg-chat__avatar');
         this._messagesEl = this._container.querySelector('.msg-chat__messages');
-        this._input = this._container.querySelector('.msg-compose__input');
+        this._input = this._container.querySelector('input.msg-compose__input');
         this._sendBtn = this._container.querySelector('.msg-compose__send');
         this._dmChannel = this._container.querySelector('.msg-compose__dm-channel');
 

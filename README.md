@@ -2,9 +2,9 @@
   <img src="MP_logo.png" width="280" alt="Meshpoint Logo">
 </p>
 
-<h1 align="center">Meshpoint</h1>
+<h1 align="center">AXON Meshpoint</h1>
 
-<p align="center"><strong>Open-source Meshtastic base station with native TX/RX, 8-channel concentrator, and browser-based messaging.</strong><br>Runs on Raspberry Pi 4 + SX1302/SX1303. Supports US915, EU868, ANZ915, IN865, KR920, and SG923.</p>
+<p align="center"><strong>Local-first Meshtastic base station, private MQTT bridge and passive LoRaWAN monitor.</strong><br>AXON development fork of <a href="https://github.com/KMX415/meshpoint">KMX415/Meshpoint</a> (v0.8.0), with particular focus on repurposed Bobcat Miner 300 concentrators.</p>
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-green.svg)](https://www.python.org/)
@@ -12,42 +12,65 @@
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/BnhSeFXVY8)
 [![GitHub stars](https://img.shields.io/github/stars/KMX415/meshpoint?style=flat&color=yellow)](https://github.com/KMX415/meshpoint/stargazers)
 [![GitHub issues](https://img.shields.io/github/issues/KMX415/meshpoint)](https://github.com/KMX415/meshpoint/issues)
-[![Last commit](https://img.shields.io/github/last-commit/KMX415/meshpoint)](https://github.com/KMX415/meshpoint/commits/main)
+[![AXON branch](https://img.shields.io/badge/branch-axon--multichannel-blue)](https://github.com/valolen/meshpoint/tree/axon-multichannel)
+[![Last AXON commit](https://img.shields.io/github/last-commit/valolen/meshpoint/axon-multichannel)](https://github.com/valolen/meshpoint/commits/axon-multichannel)
 [![Version](https://img.shields.io/badge/version-0.8.0-orange.svg)](docs/CHANGELOG.md)
 
-### Meshradar Cloud Dashboard
+## What makes AXON different?
+
+AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dashboard, messaging, storage and optional cloud integration. Our focus is to connect independent mesh coverage areas over MQTT while retaining local RF operation, explicit privacy controls and useful diagnostics, using affordable retired LoRaWAN mining hardware.
+
+**Field checkpoint: December 6, 2026.** Two EU868 Bobcat Miner 300 G295 (29X) units running 64-bit Armbian have been used for live validation. AXON is an independent AGPLv3 development fork, not an official upstream release.
+
+| Area | AXON additions and enhancements over the v0.8.0 baseline | Status |
+|---|---|---|
+| Private direct messages | Select a configured channel for PKI DMs in the Web UI; deliver over the selected private MQTT topic between distant sites | Bidirectional Bobcat tests; Bobcat-to-stock Meshtastic tested |
+| Bidirectional MQTT | Per-channel Uplink/Downlink, original encrypted private payloads, local reception of group text plus native RF forwarding | Field-tested |
+| Message transport | Persistent MQTT reception marker, RF signal metrics and duplicate count in one conversation | MQTT marker and persistence verified; mixed marker tests pending |
+| Traceroute | Select channel and hop budget, native request/reply, forward/return routes, per-hop SNR, local history and private MQTT bridging | RF and MQTT field-tested; gateway route annotation experimental |
+| Privacy and consent | Independent MeshRadar public allowlist, private ciphertext-only publishing, configurable own position precision, OK_TO_MQTT and Ignore MQTT | Implemented; selected policies field-tested |
+| Meshtastic client API | Native TCP port 4403: configuration and node snapshot, live receive, text and traceroute; private PSKs not exposed | MeshDeck tested; restricted to trusted networks |
+| Bluetooth LE | Experimental native Meshtastic GATT using the shared client session, pairing window and PIN UI | iOS connection and node snapshot verified; further live TX/RX validation pending |
+| Concentrator | Dedicated active Meshtastic profile plus experimental multi-SF reception and isolated passive public-sync LoRaWAN capture | Bobcat field-tested; full RF qualification pending |
+| LoRaWAN monitor | Local passive frame decoding, DevEUI/DevAddr observations, network labels and retained frame history | Real traffic observed; no LoRaWAN TX or network server |
+| Relay | Optional RSSI filtering, disabled by default for native Meshtastic; existing hop/rate/duty safeguards retained | Implemented; focused tests passed, controlled RF validation pending |
+| Node management | Server-persisted favorites, compact Msg / Map / Trace actions, local node indicators and filters | Favorites persistence verified; CLIENT_BASE behavior planned |
+| Dashboard | Improved mobile layout, topology and experimental coverage views, shared display settings and custom sidebar title | Implemented; selected UI features field-tested |
+| Bobcat deployment | Board-specific SPI/GPIO preparation, installer guard against generic OS upgrades | Two prepared devices operational; fresh automated install not qualified |
+
+### Highlight: private-channel Direct Messaging over MQTT
+
+AXON lets users select a channel when composing a Meshtastic direct message. Channel 0 remains the default. Selecting an eligible private secondary channel with Uplink enabled allows the original PKI-encrypted message to be published to that channel's MQTT topic. A receiving AXON node with Downlink enabled authenticates and decrypts only messages addressed to itself; it does not forward these DMs to other RF nodes.
+
+This enables communication across independent coverage areas where direct RF connectivity is unavailable. The private channel provides explicit routing and privacy policy in addition to the existing end-to-end PKI encryption. Foreign transit DMs are not newly permitted, and private messages are not exported as plaintext JSON or to MeshRadar. MQTT topic names and packet metadata are still visible to the broker; the channel PSK is not a second authentication layer for PKI messages.
+
+**Verified:** bidirectional private-channel DM delivery between two Bobcats without direct RF connectivity, plus delivery from Bobcat to an original Meshtastic node. Group text received through MQTT also appears locally in Messages and is forwarded over RF; a subsequent RF copy updates signal information rather than creating a second chat message.
+
+**Current limits:** native DM sending still attempts RF transmission first, and MQTT publication follows successful native TX. A dedicated MQTT-only/no-RF-send mode, MQTT ACK/retry and reverse stock-firmware interoperability remain open.
+
+### Documentation
+
+- [AXON installation and updates](#install-and-update-this-branch)
+- [Bobcat hardware preparation](docs/BOBCAT-300.md)
+- [Current project state and field validation](docs/PROJECT_STATE.md)
+- [Known gaps and development backlog](docs/KNOWN_GAPS.md)
+- [Original Meshpoint project](https://github.com/KMX415/meshpoint)
+
+### Meshradar Cloud Dashboard (upstream screenshot)
 ![Meshradar Cloud Dashboard](Meshradar414.png)
 
-### Local Dashboard
+### Local Dashboard (upstream screenshot)
 ![Local Dashboard](Meshpoint61.png)
 
-### Messaging
+### Messaging (upstream screenshot)
 ![Messaging](MessagingUI.png)
 
-### Startup Log
+### Startup Log (upstream screenshot)
 ![Startup Log](MP%20Log.png)
 
 ---
 
-
-## AXON Mesh — experimental concentrator branch
-
-This is the AXON development fork of [KMX415/Meshpoint](https://github.com/KMX415/meshpoint), based on Meshpoint v0.8.0. The `axon-multichannel` branch extends the native concentrator gateway into an active Meshtastic participant and bidirectional MQTT bridge, with a focus on repurposed Bobcat Miner 300 hardware and local-first operation.
-
-**Development status (2026-11-27):** native RF TX/RX, private-channel messaging, RF traceroute, private MQTT bridging and local MQTT traceroute responses have been exercised on an EU868 Bobcat G295 running 64-bit Armbian. This is a field-test branch, not an upstream stable release. Features below distinguish implemented behavior from outstanding validation.
-
-### What's new in AXON
-
-| Area | Branch additions |
-|---|---|
-| Concentrator | Opt-in eight multi-SF receive channels alongside the dedicated LongFast demodulator; explicit RF/IF chain configuration, SF mask and RX diagnostics |
-| Radio safety | Off-profile captures stored locally without entering active-network relay, MQTT, node-update or upstream paths |
-| MQTT | Per-channel Uplink, Downlink and own POSITION precision; native encrypted downlink; local delivery of packets addressed to the gateway |
-| Privacy | Separate MeshRadar public-channel allowlist and public-only packet statistics; private MQTT ciphertext without JSON/HA mirrors |
-| Traceroute | Native request/reply, selectable channel and hop limit, forward/return routes, per-hop SNR and searchable node history |
-| Dashboard | Resizable map/node panel, local-node indicator, direct-hop display, packet-column filters, sender/relay filtering, improved messaging layout |
-| Map | Individual node markers, names, stale-node styling, topology from traceroute and neighbor information, experimental coverage samples |
-| Storage | Persist actual received coding rate, preserve unknown values for older captures, improve selection of RF observations for node cards |
+## AXON technical details
 
 ### Bobcat Miner 300 and multichannel RX
 
@@ -82,7 +105,7 @@ The optional SF mask excludes SF5 in this example. Apply with systemctl daemon-r
 journalctl -u meshpoint --since today --no-pager | grep -E 'RX (CRC_BAD |NO_CRC )?if=[0-7] '
 ```
 
-LongFast RX/TX is field-tested. Additional IF chains have produced detections, particularly SF9 on IF2, but valid off-profile CRC_OK traffic has not yet been demonstrated in the recorded tests. CRC failures do not identify a protocol. The shared sync word is not simultaneous public LoRaWAN reception. Native TX remains on the configured active profile; independent service-channel TX is not implemented. Observe local spectrum, power and duty-cycle requirements.
+LongFast RX/TX is field-tested. Earlier private-sync extra-IF tests produced detections without valid decoding. Subsequent experimental dual-sync work demonstrated CRC_OK diagnostic frames on seven additional IF chains and passive public-sync LoRaWAN observations alongside ordinary active-profile Meshtastic reception. Full SF coverage, sensitivity and simultaneous overlapping-frame performance remain unvalidated. CRC failures do not identify a protocol. Native TX remains on the configured active profile; independent service-channel TX is not implemented. Observe local spectrum, power and duty-cycle requirements.
 
 ### MQTT bridge and channel configuration
 
@@ -115,7 +138,7 @@ upstream:
 - **Downlink:** subscribes to explicitly enabled channel topics under `msh/<region>/2/e/<channel>/+`. Validates envelope/channel/key, rejects retained messages, own packets and MQTT-marked loops, and uses a bounded queue and recent source/packet-ID cache. Native RF transmission shares the existing duty-cycle limiter. Packets addressed to the local gateway are stored locally with capture source `mqtt`, no invented RSSI/SNR, and are not retransmitted merely to deliver them locally.
 - **Own private traceroute:** sends the original encrypted probe to MQTT as well as attempting native RF TX, without depending on an RF echo. Recent successful local MQTT publications suppress echo uplink.
 
-Current limitations: decoded-envelope downlink, general directed TEXT/PKI MQTT messages, robust RF/MQTT cross-path deduplication, ACK/retry behavior, and full public downlink interoperability remain unfinished or unvalidated. Private AES-CTR channel encryption is not authenticated encryption; do not treat successful decoding or a channel hash as cryptographic sender authentication. MQTT publish acceptance by the local client is not proof of broker or recipient delivery.
+Current limitations: decoded-envelope downlink, broader directed TEXT/PKI MQTT interoperability, robust RF/MQTT cross-path deduplication beyond tested paths, ACK/retry behavior, and full public downlink interoperability remain unfinished or unvalidated. Own endpoint-only private-channel PKI DMs and local MQTT broadcast TEXT reception are implemented and field-tested as described above. Private AES-CTR channel encryption is not authenticated encryption; do not treat successful decoding or a channel hash as cryptographic sender authentication. MQTT publish acceptance by the local client is not proof of broker or recipient delivery.
 
 ### MeshRadar privacy
 
@@ -170,9 +193,13 @@ Useful diagnostics: journalctl service logs, metadata-only MQTT subscriptions, a
 
 Milestone tags: [axon-traceroute-v1](https://github.com/valolen/meshpoint/tree/axon-traceroute-v1), [axon-map-topology-v1](https://github.com/valolen/meshpoint/tree/axon-map-topology-v1), [axon-radar-privacy-v1](https://github.com/valolen/meshpoint/tree/axon-radar-privacy-v1).
 
-Next: complete mixed RF/MQTT traceroute and ACK tests, improve shared deduplication and downlink compatibility, validate extra IF channels with a second concentrator, explore an authenticated inter-concentrator service channel, unified private multi-site mapping, and Meshtastic TCP/BLE client compatibility. These are development goals, not delivered features.
+Latest field checkpoint and remaining work: see [PROJECT_STATE.md](docs/PROJECT_STATE.md) and [KNOWN_GAPS.md](docs/KNOWN_GAPS.md). Priorities include mixed transport attribution and ACK/retry, optional MQTT-only sending, native device roles, BLE client compatibility, full RF qualification and reproducible fresh Bobcat installation. These are development goals, not delivered features.
 
 ---
+
+## Original Meshpoint — inherited features and reference
+
+The sections below retain the original project's feature descriptions, attribution and hardware references. For AXON installations, follow the branch-specific installation and update instructions above.
 
 ## What Is This?
 

@@ -1,6 +1,6 @@
 import asyncio
 from types import SimpleNamespace
-from meshtastic.protobuf import mesh_pb2
+from meshtastic.protobuf import mesh_pb2, portnums_pb2
 from src.client_api.session import ClientSession
 from src.models.packet import Packet, PacketType, Protocol
 
@@ -38,7 +38,7 @@ def test_client_api_broadcast_implicit_ack():
         ack = session.packet_response(echo).packet
         assert getattr(ack, "from") == ack.to == 123
         assert ack.channel == 1
-        assert ack.decoded.portnum == 6
+        assert ack.decoded.portnum == portnums_pb2.ROUTING_APP
         assert ack.decoded.request_id == 100
         assert mesh_pb2.Routing.FromString(ack.decoded.payload).error_reason == 0
         assert session.packet_response(echo) is None

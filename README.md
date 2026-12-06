@@ -29,8 +29,8 @@ AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dash
 | Message transport | Persistent MQTT reception marker, RF signal metrics and duplicate count in one conversation | MQTT marker and persistence verified; mixed marker tests pending |
 | Traceroute | Select channel and hop budget, native request/reply, forward/return routes, per-hop SNR, local history and private MQTT bridging | RF and MQTT field-tested; gateway route annotation experimental |
 | Privacy and consent | Independent MeshRadar public allowlist, private ciphertext-only publishing, configurable own position precision, OK_TO_MQTT and Ignore MQTT | Implemented; selected policies field-tested |
-| Meshtastic client API | Native TCP port 4403: configuration and node snapshot, live receive, text and traceroute; private PSKs not exposed | MeshDeck tested; restricted to trusted networks |
-| Bluetooth LE | Experimental native Meshtastic GATT using the shared client session, pairing window and PIN UI | iOS connection and node snapshot verified; further live TX/RX validation pending |
+| Meshtastic client API | Native TCP port 4403: configuration and node snapshot, live receive, text and traceroute; private PSKs not exposed | MeshDeck and Meshhessen tested; restricted to trusted networks |
+| Bluetooth LE | Experimental native Meshtastic GATT using the shared client session, pairing window and PIN UI | Meshtastic iOS and SocialMesh connection, messaging and traceroute verified; pairing UI validation pending |
 | Concentrator | Dedicated active Meshtastic profile plus experimental multi-SF reception and isolated passive public-sync LoRaWAN capture | Bobcat field-tested; full RF qualification pending |
 | LoRaWAN monitor | Local passive frame decoding, DevEUI/DevAddr observations, network labels and retained frame history | Real traffic observed; no LoRaWAN TX or network server |
 | Relay | Optional RSSI filtering, disabled by default for native Meshtastic; existing hop/rate/duty safeguards retained | Implemented; focused tests passed, controlled RF validation pending |
@@ -47,6 +47,19 @@ This enables communication across independent coverage areas where direct RF con
 **Verified:** bidirectional private-channel DM delivery between two Bobcats without direct RF connectivity, plus delivery from Bobcat to an original Meshtastic node. Group text received through MQTT also appears locally in Messages and is forwarded over RF; a subsequent RF copy updates signal information rather than creating a second chat message.
 
 **Current limits:** native DM sending still attempts RF transmission first, and MQTT publication follows successful native TX. A dedicated MQTT-only/no-RF-send mode, MQTT ACK/retry and reverse stock-firmware interoperability remain open.
+
+### Compatible Meshtastic clients
+
+The following applications have been field-tested against AXON Meshpoint on Bobcat Miner 300, using the shared Meshtastic client protocol implementation (December 6, 2026).
+
+| Client | Tested transport | Connection | Messaging | Traceroute |
+|---|---|---|---|---|
+| MeshDeck 1.0.5-beta | TCP 4403 | OK | OK | OK |
+| Official Meshtastic iOS app | BLE | OK | OK | OK |
+| SocialMesh | BLE | OK | OK | OK |
+| Meshhessen Client 1.6.2 | TCP 4403 | OK | OK | OK |
+
+These are basic interoperability checks, not certification of every client feature. Untested transports are not listed. Native RF implicit ACK and client text deduplication are implemented; reliable retransmission, timeout reporting, full direct-message ACK validation and new-device BLE pairing UI validation remain open. BLE uses an administrator-controlled random-PIN pairing window; fixed PIN and no-PIN modes are excluded. TCP is opt-in and limited to trusted networks, but does not yet authenticate clients.
 
 ### Documentation
 

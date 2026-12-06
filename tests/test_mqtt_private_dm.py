@@ -46,6 +46,7 @@ def _publisher(node, crypto, *, key=KEY, uplink=True, downlink=True):
     pub._connected = True
     pub._client = Mock()
     pub._client.publish.return_value = SimpleNamespace(rc=0)
+    pub._client.subscribe.return_value = (0, 1)
     return pub
 
 

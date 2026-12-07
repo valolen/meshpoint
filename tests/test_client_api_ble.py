@@ -51,3 +51,42 @@ def test_ble_pairing_window():
         await asyncio.sleep(0)
         assert task.cancelled()
     asyncio.run(run())
+
+
+def test_ble_tx_nonblocking_and_generation():
+    async def run():
+        started = asyncio.Event()
+        release = asyncio.Event()
+        sent = []
+        async def send_packet(packet):
+            sent.append(packet.id)
+            started.set()
+            await release.wait()
+            return mesh_pb2.FromRadio(config_complete_id=packet.id)
+        async def responses(request):
+            yield mesh_pb2.FromRadio(config_complete_id=request.want_config_id)
+        server = BLEServer(SimpleNamespace(send_packet=send_packet, responses=responses))
+        async def submit(number):
+            await server.receive(mesh_pb2.ToRadio(packet=mesh_pb2.MeshPacket(id=number)).SerializeToString())
+        try:
+            server.ready = True
+            await asyncio.wait_for(submit(1), 0.5)
+            await asyncio.wait_for(started.wait(), 0.5)
+            assert not server.queue
+            await asyncio.wait_for(submit(2), 0.5)
+            assert sent == [1]
+            # Disconnect discards queued work and suppresses the old result.
+            server.reset()
+            await asyncio.wait_for(server.receive(mesh_pb2.ToRadio(want_config_id=42).SerializeToString()), 0.5)
+            release.set()
+            await asyncio.wait_for(server.tx_queue.join(), 0.5)
+            assert sent == [1]
+            assert [mesh_pb2.FromRadio.FromString(x).config_complete_id for x in server.queue] == [42]
+            await submit(3)
+            await asyncio.wait_for(server.tx_queue.join(), 0.5)
+            assert sent == [1, 3]
+            assert mesh_pb2.FromRadio.FromString(server.queue[-1]).config_complete_id == 3
+        finally:
+            await server.stop()
+        assert server.tx_task is None
+    asyncio.run(run())

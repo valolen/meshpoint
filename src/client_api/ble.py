@@ -211,6 +211,10 @@ class BLEServer:
         self.adapter_props = None
         self.agent = PairingAgent(self)
         self.lock = asyncio.Lock()
+        self.tx_queue = asyncio.Queue(maxsize=32)
+        self.tx_task = None
+        self.tx_generation = None
+        self.stopping = False
         self.bus = None
         self.gatt = self.advertising = None
         self.registered = self.advertised = False
@@ -236,6 +240,12 @@ class BLEServer:
         self.peer = None
         self.ready = False
         self.generation += 1
+        while not self.tx_queue.empty():
+            self.tx_queue.get_nowait()
+            self.tx_queue.task_done()
+        self.clear_session_caches()
+
+    def clear_session_caches(self):
         self.session.pending.clear() if hasattr(self.session, "pending") else None
         self.session.recent.clear() if hasattr(self.session, "recent") else None
         self.session.trace_responses.clear() if hasattr(self.session, "trace_responses") else None
@@ -253,7 +263,8 @@ class BLEServer:
             self.num.emit_properties_changed({"Value": self.num.Value})
 
     def on_packet(self, packet):
-        if not self.ready or self.peer is None:
+        if (not self.ready or self.peer is None
+                or (self.tx_generation is not None and self.tx_generation != self.generation)):
             return
         try:
             response = self.session.packet_response(packet)
@@ -331,6 +342,32 @@ class BLEServer:
             if connected is not None and not connected.value:
                 self.reset()
 
+    async def tx_worker(self):
+        """Serialize radio TX without holding the GATT write or snapshot lock."""
+        while True:
+            generation, packet = await self.tx_queue.get()
+            try:
+                if generation != self.generation or self.stopping:
+                    continue
+                self.tx_generation = generation
+                logger.info("BLE TX started: client_id=%08x", packet.id)
+                response = await self.session.send_packet(packet)
+                async with self.lock:
+                    if self.ready and generation == self.generation and not self.stopping:
+                        self.enqueue(response)
+                logger.info("BLE TX finished: client_id=%08x", packet.id)
+            except Exception:
+                logger.exception("BLE TX worker failed")
+                async with self.lock:
+                    if self.ready and generation == self.generation and not self.stopping:
+                        self.enqueue(self.session.queue_status(packet.id, False))
+            finally:
+                if self.tx_generation is not None and self.tx_generation != self.generation:
+                    # An in-flight send may have repopulated caches after reset.
+                    self.clear_session_caches()
+                self.tx_generation = None
+                self.tx_queue.task_done()
+
     async def receive(self, data):
         async with self.lock:
             try:
@@ -342,10 +379,15 @@ class BLEServer:
                 self.reset()
                 return
             if kind == "packet" and self.ready:
-                generation = self.generation
-                response = await self.session.send_packet(request.packet)
-                if self.ready and generation == self.generation:
-                    self.enqueue(response)
+                if self.stopping:
+                    raise DBusError("org.bluez.Error.Failed", "BLE stopping")
+                try:
+                    self.tx_queue.put_nowait((self.generation, request.packet))
+                except asyncio.QueueFull:
+                    raise DBusError("org.bluez.Error.Failed", "BLE TX queue full")
+                if self.tx_task is None or self.tx_task.done():
+                    self.tx_task = asyncio.create_task(self.tx_worker())
+                logger.info("BLE TX queued: client_id=%08x", request.packet.id)
                 return
             if kind == "want_config_id":
                 self.ready = False
@@ -406,7 +448,12 @@ class BLEServer:
 
     async def stop(self):
         self.session.ble_active = False
+        self.stopping = True
         self.reset()
+        if self.tx_task is not None:
+            self.tx_task.cancel()
+            await asyncio.gather(self.tx_task, return_exceptions=True)
+            self.tx_task = None
         if self.bus is None:
             return
         try:

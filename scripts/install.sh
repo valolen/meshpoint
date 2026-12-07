@@ -192,6 +192,20 @@ if _is_bobcat_board; then
     systemctl enable --now bluetooth.service
 fi
 
+# G285 device tree has duplicate/broken GPIO SPI and regulator nodes.
+if [[ "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)" == "Bobcat 285" ]]; then
+    apt-get install -y -qq device-tree-compiler
+    dtb=/boot/dtb/rockchip/rk3566-bobcat.dtb
+    [[ -f "$dtb" ]] || fail "G285 device tree not found: $dtb"
+    if [[ ! -f "$dtb.bak" ]]; then
+        cp "$dtb" "$dtb.bak"
+    fi
+    fdtput -t s "$dtb" /spi-gpio status disabled
+    fdtput -t s "$dtb" /lora-3v3-regulator status disabled
+    sync
+    info "G285 device tree prepared; reboot before setup if previously enabled"
+fi
+
 # ── 2. Enable SPI ──────────────────────────────────────────────────
 
 info "Enabling SPI interface..."
@@ -602,6 +616,9 @@ fi
 
 # Grant access to SPI, UART, GPIO, and I2C
 usermod -a -G spi,gpio,dialout,i2c meshpoint 2>/dev/null || true
+if [[ "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)" == "Bobcat 285" ]]; then
+    usermod -a -G dialout meshpoint
+fi
 
 # Grant the service user read access to its own systemd journal so the
 # dashboard's `meshpoint logs` button (and `journalctl -u meshpoint`

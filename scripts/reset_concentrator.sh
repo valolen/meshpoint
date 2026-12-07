@@ -13,6 +13,41 @@
 #   reset_concentrator.sh          Full cycle (assert + release) -- ExecStartPre
 #   reset_concentrator.sh --hold   Assert reset and hold -- ExecStopPost
 
+# G285 uses Rockchip GPIOs, not Raspberry Pi numbering.
+model=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)
+if [[ "$model" == "Bobcat 285" ]]; then
+    set -e
+    export_out() {
+        local n=$1
+        if [ ! -d "/sys/class/gpio/gpio$n" ]; then
+            echo "$n" > /sys/class/gpio/export
+            sleep 0.1
+        fi
+        echo out > "/sys/class/gpio/gpio$n/direction"
+    }
+    export_out 125
+    export_out 122
+    echo 0 > /sys/class/gpio/gpio125/value
+    echo 0 > /sys/class/gpio/gpio122/value
+    if [[ "${1:-}" == "--hold" ]]; then
+        exit 0
+    fi
+    export_out 149
+    sleep 1
+    echo 1 > /sys/class/gpio/gpio125/value
+    echo 1 > /sys/class/gpio/gpio122/value
+    sleep 0.2
+    echo 1 > /sys/class/gpio/gpio149/value
+    sleep 0.1
+    echo 0 > /sys/class/gpio/gpio149/value
+    sleep 0.1
+    echo in > /sys/class/gpio/gpio149/direction
+    chown root:dialout /dev/spidev1.0
+    chmod 660 /dev/spidev1.0
+    echo "Bobcat G285 concentrator powered and reset"
+    exit 0
+fi
+
 RESET_PINS="${RESET_GPIO:-17 25}"
 HOLD_MODE=false
 

@@ -160,6 +160,15 @@ class SX1302Wrapper:
         import subprocess
         import time
 
+        try:
+            with open("/proc/device-tree/model", "rb") as handle:
+                model = handle.read().rstrip(b"\x00")
+        except OSError:
+            model = b""
+        if model == b"Bobcat 285":
+            logger.info("Bobcat G285: reset handled by systemd")
+            return
+
         if gpio_pins is None:
             override = os.environ.get("RESET_GPIO")
             if override:

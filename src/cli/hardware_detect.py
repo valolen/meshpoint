@@ -105,6 +105,13 @@ def detect_all() -> HardwareReport:
 
 def detect_spi_devices() -> list[str]:
     """Find SPI device nodes that could be an SX1302/SX1303 concentrator."""
+    try:
+        with open("/proc/device-tree/model", "rb") as handle:
+            model = handle.read().rstrip(b"\x00")
+    except OSError:
+        model = b""
+    if model == b"Bobcat 285":
+        return glob.glob("/dev/spidev1.0")
     return sorted(glob.glob("/dev/spidev0.*"))
 
 

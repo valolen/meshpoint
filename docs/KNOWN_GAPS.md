@@ -69,3 +69,7 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Verified on AXM1: four focused tests passed; live same-ID LOCAL OK/TX OK, subsequent RF copy with real signal metrics and one UI message with x2 count. AXM2 subsequently updated. General multi-transport bridge dedup remains separate.
 
 Move entries here only after recording the fixing commit and verification results.
+
+### BLE fresh-device pairing (2026-12-07)
+
+OZM1 fresh iPhone pairing remains under hardware validation. Capture showed SMP Pairing not supported while adapter Bondable was disabled. Pairing now enables both Discoverable and Pairable, exposes actual adapter state, logs agent callbacks without PINs, and treats repeated Enable requests during an active window as idempotent. Random PIN / authenticated GATT requirements remain unchanged. Live first-time pairing and reconnect still need verification.

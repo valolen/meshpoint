@@ -14,7 +14,10 @@ def service(request):
 async def status(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     ble = service(request)
-    return {"enabled": True, "mode": "random", "pairable": ble.window_open,
+    state = await ble.adapter_state()
+    return {"enabled": True, "mode": "random",
+            "pairable": ble.window_open and state["Pairable"] and state["Discoverable"],
+            "adapter_pairable": state["Pairable"], "discoverable": state["Discoverable"],
             "pending": ble.agent.pending, "tx_enabled": ble.session.tx_enabled}
 
 @router.post("/pair")

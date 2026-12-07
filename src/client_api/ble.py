@@ -158,16 +158,19 @@ class PairingAgent(ServiceInterface):
 
     @method()
     def Cancel(self):
+        logger.info("BLE pairing agent canceled")
         self.clear()
 
     @method()
     def DisplayPasskey(self, device: 'o', passkey: 'u', entered: 'q'):
+        logger.info("BLE pairing agent DisplayPasskey")
         self.check(device)
         self.pending = {"device": device.rsplit("/", 1)[-1],
                         "pin": f"{passkey:06d}", "confirm": False}
 
     @method()
     async def RequestConfirmation(self, device: 'o', passkey: 'u'):
+        logger.info("BLE pairing agent RequestConfirmation")
         self.check(device)
         self.clear()
         approval = asyncio.get_running_loop().create_future()
@@ -202,6 +205,7 @@ class BLEServer:
         self.generation = 0
         self.window_open = False
         self.window_task = None
+        self.window_lock = asyncio.Lock()
         self.agent_manager = None
         self.agent_registered = False
         self.adapter_props = None
@@ -258,7 +262,11 @@ class BLEServer:
         except Exception:
             logger.debug("BLE packet forwarding failed", exc_info=True)
 
-    async def close_window(self):
+    async def adapter_state(self):
+        values = await self.adapter_props.call_get_all("org.bluez.Adapter1")
+        return {key: bool(values[key].value) for key in ("Pairable", "Discoverable")}
+
+    async def _close_window(self, reason):
         self.window_open = False
         self.agent.clear()
         task = self.window_task
@@ -266,17 +274,45 @@ class BLEServer:
         if task is not None and task is not asyncio.current_task():
             task.cancel()
         if self.adapter_props is not None:
-            await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", False))
+            try:
+                await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", False))
+            finally:
+                await self.adapter_props.call_set("org.bluez.Adapter1", "Discoverable", Variant("b", False))
+        logger.info("BLE pairing window closed (%s)", reason)
+
+    async def close_window(self, reason="requested"):
+        async with self.window_lock:
+            await self._close_window(reason)
 
     async def open_window(self):
-        await self.close_window()
-        await self.adapter_props.call_set("org.bluez.Adapter1", "PairableTimeout", Variant("u", 120))
-        await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", True))
-        self.window_open = True
-        async def expire():
-            await asyncio.sleep(120)
-            await self.close_window()
-        self.window_task = asyncio.create_task(expire())
+        async with self.window_lock:
+            if self.window_open and all((await self.adapter_state()).values()):
+                logger.info("BLE pairing window already open")
+                return
+            task = self.window_task
+            self.window_task = None
+            if task is not None:
+                task.cancel()
+            try:
+                # The application owns the 120-second window. Keep BlueZ's
+                # independent timeout as a fail-safe if this process crashes.
+                for key in ("Pairable", "Discoverable"):
+                    await self.adapter_props.call_set("org.bluez.Adapter1", key + "Timeout", Variant("u", 120))
+                    await self.adapter_props.call_set("org.bluez.Adapter1", key, Variant("b", True))
+                state = await self.adapter_state()
+                if not all(state.values()):
+                    raise RuntimeError("BlueZ did not enable pairing and discovery")
+                self.window_open = True
+            except Exception:
+                await self._close_window("open failed")
+                raise
+            async def expire():
+                await asyncio.sleep(120)
+                async with self.window_lock:
+                    if self.window_task is asyncio.current_task():
+                        await self._close_window("timeout")
+            self.window_task = asyncio.create_task(expire())
+            logger.info("BLE pairing window opened (120 s): %s", state)
 
     def changed(self, message):
         if (message.interface == "org.freedesktop.DBus.Properties"
@@ -344,7 +380,8 @@ class BLEServer:
         await self.agent_manager.call_register_agent(ROOT + "/agent", "DisplayYesNo")
         self.agent_registered = True
         await self.agent_manager.call_request_default_agent(ROOT + "/agent")
-        await self.close_window()
+        logger.info("BLE default pairing agent registered (DisplayYesNo)")
+        await self.close_window("startup")
         self.gatt = proxy.get_interface("org.bluez.GattManager1")
         self.advertising = proxy.get_interface("org.bluez.LEAdvertisingManager1")
         self.bus.export(ROOT, Objects(self.objects))

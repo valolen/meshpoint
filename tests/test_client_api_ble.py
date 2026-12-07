@@ -32,6 +32,9 @@ def test_ble_pairing_window():
                 return {k: Variant("b", self.values[k]) for k in ("Pairable", "Discoverable")}
         server = BLEServer(SimpleNamespace())
         server.adapter_props = Adapter()
+        await server.enable_discovery()
+        assert await server.adapter_state() == {"Pairable": False, "Discoverable": True}
+        assert server.adapter_props.values["DiscoverableTimeout"] == 0
         await server.open_window()
         assert server.window_open
         assert all((await server.adapter_state()).values())
@@ -42,7 +45,8 @@ def test_ble_pairing_window():
         assert server.adapter_props.calls == calls
         await server.close_window()
         assert not server.window_open
-        assert not any((await server.adapter_state()).values())
+        assert await server.adapter_state() == {"Pairable": False, "Discoverable": True}
+        assert server.adapter_props.values["PairableTimeout"] == 120
         assert server.window_task is None
         await asyncio.sleep(0)
         assert task.cancelled()

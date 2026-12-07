@@ -274,15 +274,17 @@ class BLEServer:
         if task is not None and task is not asyncio.current_task():
             task.cancel()
         if self.adapter_props is not None:
-            try:
-                await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", False))
-            finally:
-                await self.adapter_props.call_set("org.bluez.Adapter1", "Discoverable", Variant("b", False))
+            await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", False))
+        # Discovery is independent of permission to create a new bond.
         logger.info("BLE pairing window closed (%s)", reason)
 
     async def close_window(self, reason="requested"):
         async with self.window_lock:
             await self._close_window(reason)
+
+    async def enable_discovery(self):
+        await self.adapter_props.call_set("org.bluez.Adapter1", "DiscoverableTimeout", Variant("u", 0))
+        await self.adapter_props.call_set("org.bluez.Adapter1", "Discoverable", Variant("b", True))
 
     async def open_window(self):
         async with self.window_lock:
@@ -296,9 +298,9 @@ class BLEServer:
             try:
                 # The application owns the 120-second window. Keep BlueZ's
                 # independent timeout as a fail-safe if this process crashes.
-                for key in ("Pairable", "Discoverable"):
-                    await self.adapter_props.call_set("org.bluez.Adapter1", key + "Timeout", Variant("u", 120))
-                    await self.adapter_props.call_set("org.bluez.Adapter1", key, Variant("b", True))
+                await self.enable_discovery()
+                await self.adapter_props.call_set("org.bluez.Adapter1", "PairableTimeout", Variant("u", 120))
+                await self.adapter_props.call_set("org.bluez.Adapter1", "Pairable", Variant("b", True))
                 state = await self.adapter_state()
                 if not all(state.values()):
                     raise RuntimeError("BlueZ did not enable pairing and discovery")
@@ -398,6 +400,7 @@ class BLEServer:
         self.registered = True
         await self.advertising.call_register_advertisement(ROOT + "/advertisement", {})
         self.advertised = True
+        await self.enable_discovery()
         self.session.ble_active = True
         logger.info("Meshtastic BLE GATT advertising as %s (RX/TX=%s)", name, self.session.tx_enabled)
 
@@ -407,7 +410,9 @@ class BLEServer:
         if self.bus is None:
             return
         try:
-            await self.close_window()
+            await self.close_window("shutdown")
+            if self.adapter_props is not None:
+                await self.adapter_props.call_set("org.bluez.Adapter1", "Discoverable", Variant("b", False))
             if self.agent_registered:
                 await self.agent_manager.call_unregister_agent(ROOT + "/agent")
         except Exception:

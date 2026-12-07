@@ -17,7 +17,7 @@
         pendingKey = key;
         if (!modal) {
             modal = document.createElement('dialog');
-            modal.style.cssText = 'background:#202630;color:#fff;border:1px solid #78808c;border-radius:12px;padding:24px;min-width:280px;text-align:center';
+            modal.style.cssText = 'background:#202630;color:#fff;border:1px solid #78808c;border-radius:12px;padding:24px;position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;text-align:center';
             modal.innerHTML = '<h2>Bluetooth pairing</h2><p data-peer></p><h1 data-pin></h1><p data-help></p><button data-confirm>Confirm matching PIN</button> <button data-cancel>Cancel</button>';
             document.body.append(modal);
             modal.addEventListener('cancel', e => {e.preventDefault(); action('cancel');});
@@ -26,7 +26,7 @@
         }
         modal.querySelector('[data-peer]').textContent = pending.device.replace(/^dev_/, '').replaceAll('_', ':');
         modal.querySelector('[data-pin]').textContent = pending.pin;
-        modal.querySelector('[data-help]').textContent = pending.confirm ? 'Confirm only if the phone shows the same PIN.' : 'Enter this PIN on your phone.';
+        modal.querySelector('[data-help]').textContent = pending.confirm ? 'Check that both PINs match. Confirm on your phone first, then immediately confirm here.' : 'Enter this PIN on your phone.';
         modal.querySelector('[data-confirm]').hidden = !pending.confirm;
         if (!modal.open) modal.showModal();
     }

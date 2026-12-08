@@ -446,6 +446,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.include_router(stats_routes.router, dependencies=protected)
     app.include_router(rf_routes.router, dependencies=protected)
 
+    @app.get("/api/concentrator/channels", dependencies=protected)
+    async def concentrator_channels():
+        wrapper = _get_concentrator_wrapper(pipeline) if pipeline is not None else None
+        if wrapper is None:
+            return {"started": False, "channels": []}
+        return wrapper.channel_snapshot()
+
     @app.get("/api/lorawan/frames", dependencies=protected)
     async def lorawan_frames(limit: int = 100):
         import json

@@ -148,6 +148,7 @@
                             <span class="sidebar__badge" data-badge-for="radio" style="display:none"></span>
                         </a>
                     </li>
+                    <li class="sidebar__item"><a href="#/concentrator-channels" class="sidebar__link" data-route="concentrator-channels"><span class="sidebar__icon" aria-hidden="true">≋</span><span class="sidebar__label">Concentrator Channels</span></a></li>
                     <li class="sidebar__item"><a href="#/lorawan" class="sidebar__link" data-route="lorawan"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
                     <li class="sidebar__group-header" aria-hidden="true">
                         <span class="sidebar__group-header-label">Ops</span>
@@ -444,6 +445,16 @@
                 </div>
             </section>
 
+            <section class="section" data-section="concentrator-channels" style="display:none">
+                <div class="lorawan-monitor">
+                    <header><h1>Concentrator Channels</h1><div class="lorawan-controls"><button type="button" id="concentrator-refresh">Refresh</button></div></header>
+                    <p>Read-only snapshot of the accepted HAL configuration. Not a hardware register readback.</p>
+                    <div id="concentrator-status" role="status">Not loaded yet.</div>
+                    <div class="cards" id="concentrator-summary"></div>
+                    <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
+                    <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
+                </div>
+            </section>
             <section class="section" data-section="lorawan" style="display:none">
                 <div class="lorawan-monitor">
 <header><div><h1>LoRaWAN · Passive RF monitor</h1></div><div class="lorawan-controls"><button type="button" id="lorawan-refresh">Refresh</button><button type="button" id="lorawan-auto" aria-pressed="false">Auto refresh: OFF</button></div></header>
@@ -1048,6 +1059,7 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
+    <script src="js/concentrator_channels.js"></script>
     <script src="js/app.js?v=axon-shared-display-1"></script>
 <script>
     (() => {

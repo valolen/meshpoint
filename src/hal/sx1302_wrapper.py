@@ -108,6 +108,8 @@ class SX1302Wrapper:
         self._sx1261_spi_path = sx1261_spi_path
         self._started = False
         self._generation = 0
+        self._channel_snapshot = None
+        self._configured_syncword = None
         self._service_modem_enabled = False
         self._multi_sf_enabled = False
         self._multi_sf_preamble = None
@@ -212,6 +214,8 @@ class SX1302Wrapper:
         if self._lib is None:
             self.load()
 
+        self._channel_snapshot = None
+        self._configured_syncword = None
         self._configure_board()
         self._configure_rf_chains(plan)
         self._configure_if_channels(plan)
@@ -242,6 +246,28 @@ class SX1302Wrapper:
             plan.single_sf_channel and plan.single_sf_channel.enabled
         )
         self._configure_sx1261_for_spectral_scan()
+        centers = [plan.radio_0_freq_hz, plan.radio_1_freq_hz]
+        channels = []
+        for i in range(9):
+            ch = (plan.multi_sf_channels[i] if i < len(plan.multi_sf_channels)
+                  else None) if i < 8 else plan.single_sf_channel
+            rf = (ch.rf_chain if ch.rf_chain is not None else
+                  int(ch.frequency_hz > centers[0] + 500_000)) if ch and i < 8 else 0
+            channels.append(dict(
+                if_chain=i, enabled=bool(ch and ch.enabled),
+                frequency_hz=ch.frequency_hz if ch and ch.enabled else None,
+                rf_chain=rf if ch and ch.enabled else None,
+                bandwidth_khz=(125 if i < 8 else ch.bandwidth_khz) if ch and ch.enabled else None,
+                spreading_factor=ch.spreading_factor if ch and i == 8 and ch.enabled else None,
+                if_offset_hz=ch.frequency_hz - centers[rf] if ch and ch.enabled else None,
+            ))
+        self._channel_snapshot = dict(
+            rf_centers_hz=centers, channels=channels,
+            multichannel_rx=os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1",
+            rf0_offset_hz=int(os.getenv("MESHPOINT_RF0_OFFSET_HZ", "0")) if os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1" else 0,
+            multisf_mask=int(mask_value, 0) if mask_value is not None else None,
+            multisf_preamble=self._multi_sf_preamble,
+        )
         logger.info("Concentrator configured with %d IF channels",
                      len(plan.multi_sf_channels) + (1 if plan.single_sf_channel else 0))
 
@@ -395,7 +421,18 @@ class SX1302Wrapper:
         if result != LGW_HAL_SUCCESS:
             logger.warning("Failed to set sync word 0x%02X", syncword)
         else:
+            self._configured_syncword = syncword
             logger.info("Sync word set to 0x%02X", syncword)
+
+    @serialized_hal
+    def channel_snapshot(self) -> dict:
+        """Read the accepted software configuration; no register reads or writes."""
+        from copy import deepcopy
+        data = deepcopy(self._channel_snapshot or {})
+        data.update(started=self._started, dual_sync=self.multi_sf_public,
+                    service_syncword=self._configured_syncword,
+                    service_preamble=16 if self._started and self._service_modem_enabled else None)
+        return data
 
     # ── TX operations ───────────────────────────────────────────────
 

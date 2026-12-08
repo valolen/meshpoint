@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         defaultRoute: 'dashboard',
         allowedRoutes: [
             ...pluginPages.map(page => page.routeId),
-            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan',
+            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan', 'concentrator-channels',
             'configuration/identity', 'configuration/radio',
             'configuration/channels', 'configuration/transmit',
             'configuration/mqtt',
@@ -92,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
     window.bindLoRaWANMonitor?.(router);
+    window.bindConcentratorChannels?.(router);
     router.start();
 
     const logoFrame = document.getElementById('sidebar-logo-frame');

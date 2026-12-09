@@ -1,6 +1,6 @@
 # AXON Meshpoint — Known gaps and backlog
 
-Living register of defects, missing functionality and compatibility gaps discovered during development and field testing. Keep entries here until verified fixed; record source evidence, intended behavior, implementation commits and test results. This is separate from PROJECT_STATE.md, which tracks current deployment and development milestones. Priorities are not a release schedule.
+Living register of defects, missing functionality and compatibility gaps discovered during development and field testing. Keep entries here until verified fixed; record source evidence, intended behavior, implementation commits and test results. This is separate from PROJECT_STATE.md, which tracks current deployment and development milestones. External port candidates are tracked separately in [TO_FORK.md](TO_FORK.md). Priorities are not a release schedule.
 
 ## Open
 
@@ -60,6 +60,22 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Status: b39f750 deployed on both Bobcats; MQTT marker and refresh persistence verified on AXM1.
 - Additive received_mqtt/received_rf columns; duplicate updates retain both flags; live WebSocket and API/UI expose MQTT and RF observations. Old MQTT provenance not reconstructed.
 - Remaining: field verification of mixed MQTT/RF marker in both arrival orders, automated migration/repository/UI tests, wider rollout. Prior broadcast test verified one message with RF metrics after MQTT-first arrival, before indicator implementation.
+
+
+### AXON-010 — Concentrator configuration and effective radio health
+- Status: read-only accepted-config snapshot implemented (8dc07eb), moved to Configuration > Concentrator (2de2a51). AXM3/AXU1 initial views field-observed; final route verification pending.
+- Planned: multichannel enable, RF0 offset 0/-75 kHz, mask, Multi-SF preamble, individual IFs; restart-only application, preserve existing overrides. Actual hardware health is not proven by a cached configuration.
+- Acceptance: persistence and restart, verify actual HAL plan, no RX/TX regression, preserve board-specific overrides and rollback. No hot apply.
+
+### AXON-011 — System Recovery over LoRa and MQTT
+- Status: settings preview only (1532850, 822e912, 2de2a51), both transport preferences default OFF, command console disabled. AXU1 initial UI visible; validation tests added but not run; persistence and final navigation pending.
+- Agreed: reuse existing Meshtastic PKI, maximum three manually entered strict Node ID + public key pairs; validate private-key possession, bind identities to authenticated packets, domain separation, durable replay protection and audit. No arbitrary shell, no response to unauthorized traffic.
+- Planned IF4 868.300 MHz, BW125, public sync; independently accounted legal duty budget and safe shared HAL ownership. Optional separate MQTT root, QoS 1, reject retained commands, same authorization/replay state across transports. No normal mesh bridge. Independent recovery service remains a design task.
+- Acceptance: AXM2/AXM3/AXU1 controlled tests of valid and mismatched pairs, crossed administrator identities, duplicate/replayed commands across transports, restart persistence, authenticated status replies, coexistence with normal Meshtastic. Start with ping/status/uptime only. Do not enable execution before security and radio validation.
+
+### AXON-012 — Per-channel MQTT topic prefix
+- Status: source-implemented 4f06c37; UI field observed; actual broker routing and focused tests pending.
+- Verify isolated test prefixes, blank/global fallback, channel-specific uplink/downlink, mismatch rejection, unchanged map reporting and privacy policies. Restart required. Check compatibility of older configuration clients and invalid hand-edited settings.
 
 ## Resolved
 

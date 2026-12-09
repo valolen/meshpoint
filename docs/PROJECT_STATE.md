@@ -1,13 +1,14 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-06. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-10. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Latest field checkpoint: b39f75067d66770c480fac6044f7ac1c6443ff9b (MQTT/RF message reception markers), deployed on both AXM1 and AXM2 on 2026-12-06. Earlier sections contain historical checkpoints; prefer the latest dated milestone.
+- Latest source checkpoint before this documentation update: 2de2a51 (Concentrator moved to Configuration). System Recovery preview and dual-sync channel table seen on AXU1; final styling/navigation update deployment not yet verified. Earlier sections contain historical checkpoints; prefer the latest dated milestone.
+- Own roadmap and gaps stay in PROJECT_STATE and KNOWN_GAPS. External code candidates and upstream adoption are tracked separately in [TO_FORK.md](TO_FORK.md).
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
 - Mark features as source-implemented, field-tested, or planned; distinguish test results from assumptions. Keep this document current after each meaningful milestone, including latest deployment/test results and next task.
@@ -294,3 +295,25 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 2026-12-06 Meshhessen interoperability: screenshots from Meshhessen Client v1.6.2 show TCP connection to AXM1, node list, successful traceroute to Axon 775f (14.4 km displayed), and Family channel message TX with an AXM2 reply marked MQTT. No duplicate visible in this exchange. Four clients now have basic connection, messaging and traceroute field checks. README updated to reflect these results and remaining limitations. No runtime changes.
 
 2026-12-06 owner clarification: external Meshtastic clients over TCP/BLE have partial read-only configuration access. They cannot modify or persist node configuration. Native Web GUI remains the configuration management interface. Full external client configuration writes are an undecided design choice, not a committed feature; security and operational impact must be evaluated before implementation. This restriction does not prevent supported messaging or traceroute operations. Documentation only.
+
+
+## 2026-12-10 — Concentrator, System Recovery preparation and external review
+
+- AXM3 (G285): native SPI1 and dual-sync HAL verified in owner-supplied output; IF8 private Meshtastic sync 0x2B, IF0–IF7 public sync 0x34. Real LoRaWAN joins and Meshtastic traceroute observed. Not a complete sensitivity/concurrency test.
+- AXU1 (290-series board prepared for Ukraine): online, native concentrator power/reset and SPI detection changes at a62d89d. Owner screenshot confirms all nine IFs enabled and existing Meshtastic PKI available. Automatic install coverage across board revisions is not established.
+- AXM3 and AXU1 use zero RF0 offset in observed plan. Existing AXM1/AXM2 offsets were previously set to -75 kHz. Preserve current per-device settings; no offset experiment authorized here.
+- Owner's test plan: AXM2, AXM3 and AXU1; AXM1 remains stable for now. Verify deployed commits and physical proximity before radio tests.
+- 8dc07eb: authenticated read-only concentrator snapshot endpoint GET /api/concentrator/channels; accepted HAL configuration, not hardware register readback. IF0–IF8, RF centers, dual sync, multichannel, mask and preambles. AXM3 screenshot confirmed the view.
+- 4f06c37: per-Meshtastic-channel MQTT topic prefix override, blank inherits global prefix; exact topic construction/subscription and ingress prefix check. Configuration > Channels; restart required. MapReport global topic unchanged. UI seen; focused tests and end-to-end isolated-topic verification pending.
+- 1532850: inactive System Recovery configuration preview, GET/PUT /api/config/recovery restricted to web admin, persisted in config/local.yaml. Maximum three distinct manually entered Node ID + base64 X25519 public key pairs, duplicate IDs/keys rejected. Existing Meshtastic PKI reused; no new identity generated. LoRa and MQTT preferences default OFF, IF4 planned, root axon/recovery, preferred transport Auto. Command console disabled; runtime_available false. AXU1 screenshot verified initial rendering and PKI availability, not save/restart persistence. Added focused validation tests, not run.
+- 822e912: moved Recovery styling to existing cfg-card, cfg-field, ch-table, ch-table__toggle and terminal-button components; avoid duplicate design system.
+- 2de2a51: moved former Status > Concentrator Channels to Configuration > Concentrator (after Channels); route #/configuration/concentrator, old hash redirected, sidebar/command palette and admin section metadata updated. LoRaWAN stays under Status. No radio/runtime changes. Final browser navigation and authorization visibility still to verify.
+- Traceroute History is already implemented, including node drawer origin/target/transit records, timestamps, request/reply and Show more. AXU1 screenshot confirms transit history. Do not schedule a duplicate implementation.
+- External review: upstream KMX415 integrated AXON-authored RF traceroute work into v0.8.1 and built on AXON RF mapping in a separate candidate branch. External port candidates (frequency offset, directed NodeInfo, survey controller) and exact references are recorded in TO_FORK.md, separate from own roadmap.
+
+### Agreed next work (own roadmap)
+- Concentrator Settings in the same Configuration > Concentrator page: Multichannel RX, RF0 offset 0/-75 kHz, Multi-SF preamble and mask, individual IF enable. Persist, apply on service restart only; do not silently change existing configurations. Actual HAL health reporting remains pending.
+- System Recovery: dedicated authenticated LoRa request/reply planned on IF4, 868.300 MHz, BW125, public sync 0x34. Validate legal power/airtime and RF modem compatibility before TX. Separate duty accounting and isolation from normal relay/MQTT/MeshRadar; no arbitrary shell.
+- Optional independent MQTT transport, own topic root and request/response subscriptions, QoS 1, no retained commands. Same authenticated protocol, replay protection and authorization across both transports. No ordinary mesh bridging.
+- Existing X25519 PKI, domain-separated key derivation and authenticated encryption; bind source and destination identities, authenticate possession of the private key. Strict same-record Node ID AND public key authorization, at most three manually trusted pairs, no automatic trust from NodeDB. Persistent replay protection; unauthorized traffic silent. Actual crypto/protocol not implemented.
+- Initial tests ping/PONG, status, uptime; then fixed allowlisted Linux status/recovery commands, audit and verified completion. No system execution before authentication/replay tests. Long-term independence from Meshpoint requires a single safe SX1302 owner; do not run two HAL owners. UI preview is not an operational recovery service.

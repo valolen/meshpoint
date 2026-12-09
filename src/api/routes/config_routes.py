@@ -909,6 +909,7 @@ def _compute_hash_safe(name: str, key_b64: str) -> str:
 
 
 class ChannelMqttUpdate(BaseModel):
+    topic_prefix: str = Field("", max_length=160)
     uplink_enabled: bool = False
     downlink_enabled: bool = False
     position_precision: int = Field(0, ge=0, le=32)
@@ -932,6 +933,11 @@ async def update_channel_mqtt(
         except ValueError:
             raise HTTPException(400, "Invalid channel key")
         entry = policy.model_dump()
+        from src.relay.channel_policy import normalize_topic_prefix
+        try:
+            entry["topic_prefix"] = normalize_topic_prefix(entry["topic_prefix"])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         if key == _DEFAULT_PSK:
             entry["position_precision"] = min(15, entry["position_precision"])
         settings[name] = entry

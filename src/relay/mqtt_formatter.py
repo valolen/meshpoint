@@ -51,11 +51,13 @@ class MeshtasticMqttFormatter:
 
     def __init__(self, topic_root: str, region: str, gateway_id: str,
                  location_precision: str = "exact",
-                 channel_resolver: Optional[ChannelResolver] = None):
+                 channel_resolver: Optional[ChannelResolver] = None,
+                 channel_prefixes: Optional[dict[str, str]] = None):
         self._topic_prefix = _build_topic_prefix(topic_root, region)
         self._gateway_id = gateway_id
         self._location_precision = location_precision
         self._channel_resolver = channel_resolver or ChannelResolver()
+        self._channel_prefixes = dict(channel_prefixes or {})
 
     def format(self, packet: Packet) -> Optional[MqttMessage]:
         if packet.packet_type == PacketType.POSITION and (
@@ -85,7 +87,7 @@ class MeshtasticMqttFormatter:
             return None
 
         channel_name = self._resolve_channel(packet)
-        topic = f"{self._topic_prefix}/2/e/{channel_name}/{self._gateway_id}"
+        topic = f"{self._channel_prefixes.get(channel_name, self._topic_prefix)}/2/e/{channel_name}/{self._gateway_id}"
 
         mesh_pkt = MeshPacket()
         if packet.capture_source == "concentrator":
@@ -128,7 +130,7 @@ class MeshtasticMqttFormatter:
             return None
 
         channel_name = self._resolve_channel(packet)
-        topic = f"{self._topic_prefix}/2/e/{channel_name}/{self._gateway_id}"
+        topic = f"{self._channel_prefixes.get(channel_name, self._topic_prefix)}/2/e/{channel_name}/{self._gateway_id}"
 
         mesh_pkt = MeshPacket()
         if packet.capture_source == "concentrator":
@@ -162,7 +164,7 @@ class MeshtasticMqttFormatter:
     def format_json(self, packet: Packet) -> Optional[MqttMessage]:
         """Build a JSON representation on the /json/ topic for HA/Node-RED."""
         channel_name = self._resolve_channel(packet)
-        topic = f"{self._topic_prefix}/2/json/{channel_name}/{self._gateway_id}"
+        topic = f"{self._channel_prefixes.get(channel_name, self._topic_prefix)}/2/json/{channel_name}/{self._gateway_id}"
 
         payload = self._build_json_payload(packet)
         return MqttMessage(topic=topic, payload=json.dumps(payload).encode())

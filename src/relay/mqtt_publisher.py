@@ -27,6 +27,7 @@ from typing import Callable, Optional
 from src.config import MqttConfig
 from src.models.packet import Packet, PacketType, Protocol
 from src.relay.channel_resolver import ChannelResolver, _DEFAULT_PSK, _expand_key, _xor_hash, STANDARD_PRESETS
+from src.relay.channel_policy import normalize_topic_prefix
 from src.relay.mqtt_privacy import is_broadcast, prepare_packet
 from src.relay.map_report import MapReportData, build_map_report_message
 from src.relay.mqtt_formatter import (
@@ -90,6 +91,11 @@ class MqttPublisher:
         self._channel_keys = dict(channel_keys or {})
         self._channel_policies = {name: dict(policy) for name, policy in config.channel_settings.items()}
         self._channel_resolver = ChannelResolver(channel_keys=channel_keys)
+        self._channel_prefixes = {}
+        for name, policy in self._channel_policies.items():
+            prefix = normalize_topic_prefix(policy.get("topic_prefix", ""))
+            if prefix:
+                self._channel_prefixes[name] = prefix
 
         self._mt_formatter = MeshtasticMqttFormatter(
             topic_root=config.topic_root,
@@ -97,6 +103,7 @@ class MqttPublisher:
             gateway_id=self._gateway_id,
             location_precision="exact",  # One shared policy is applied before formatting.
             channel_resolver=self._channel_resolver,
+            channel_prefixes=self._channel_prefixes,
         )
         self._mc_formatter = MeshCoreMqttFormatter(
             topic_root=config.topic_root,
@@ -720,7 +727,8 @@ class MqttPublisher:
 
     def _subscribe_downlink(self, client) -> None:
         for name in self._downlink_keys():
-            topic = f"{self._topic_prefix}/2/e/{name}/+"
+            prefix = self._channel_prefixes.get(name, self._topic_prefix)
+            topic = f"{prefix}/2/e/{name}/+"
             rc, _ = client.subscribe(topic, qos=1)
             logger.info("MQTT downlink subscribe: %s rc=%s", topic, rc)
 
@@ -743,15 +751,14 @@ class MqttPublisher:
             from meshtastic.protobuf.mesh_pb2 import Data
             from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
             from google.protobuf.message import DecodeError
-            prefix = f"{self._topic_prefix}/2/e/"
-            if not topic.startswith(prefix):
-                return
-            parts = topic[len(prefix):].split("/")
-            if len(parts) != 2:
-                return
-            name, gateway = parts
             keys = self._downlink_keys()
-            if name not in keys or gateway == self._gateway_id:
+            parts = topic.rsplit("/", 2)
+            if len(parts) != 3:
+                return
+            prefix, name, gateway = parts
+            expected = self._channel_prefixes.get(name, self._topic_prefix)
+            if (prefix != f"{expected}/2/e" or name not in keys
+                    or not gateway or gateway == self._gateway_id):
                 return
             env = ServiceEnvelope.FromString(payload)
             if env.channel_id != name or env.gateway_id != gateway or not env.HasField("packet"):

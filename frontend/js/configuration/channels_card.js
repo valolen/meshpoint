@@ -42,7 +42,7 @@ class ChannelsConfigCard {
                             <col class="ch-table__col-psk" />
                             <col class="ch-table__col-hash" />
                             <col class="ch-table__col-state" />
-                            <col style="width:76px" /><col style="width:86px" /><col style="width:100px" />
+                            <col style="width:76px" /><col style="width:86px" /><col style="width:100px" /><col style="width:180px" />
                         </colgroup>
                         <thead>
                             <tr>
@@ -50,7 +50,7 @@ class ChannelsConfigCard {
                                 <th>Name</th>
                                 <th>PSK (base64)</th>
                                 <th>Hash</th>
-                                <th>State</th><th>Uplink</th><th>Downlink</th><th title="Own position precision in bits; 0 disables">Precision</th>
+                                <th>State</th><th>Uplink</th><th>Downlink</th><th title="Own position precision in bits; 0 disables">Precision</th><th>MQTT Topic Prefix</th>
                             </tr>
                         </thead>
                         <tbody data-ch-body></tbody>
@@ -92,13 +92,14 @@ class ChannelsConfigCard {
     }
 
     _mqttCells(ch) {
-        if (this._nativeRadio || !ch.mqtt) return '<td>—</td><td>—</td><td>—</td>';
+        if (this._nativeRadio || !ch.mqtt) return '<td>—</td><td>—</td><td>—</td><td>—</td>';
         const m = ch.mqtt;
         const max = m.max_position_precision === 15 ? 15 : 32;
         const bits = Math.max(0, Math.min(max, Number(m.position_precision) || 0));
         return `<td><input type="checkbox" aria-label="MQTT uplink" data-policy="uplink_enabled" ${m.uplink_enabled ? 'checked' : ''}></td>
             <td><input type="checkbox" aria-label="MQTT downlink" title="Experimental encrypted broadcast downlink; restart required" data-policy="downlink_enabled" ${m.downlink_enabled ? 'checked' : ''}></td>
-            <td><input class="ch-table__name-input" style="width:64px" aria-label="Own position precision" type="number" min="0" max="${max}" step="1" required value="${bits}" data-policy="position_precision"></td>`;
+            <td><input class="ch-table__name-input" style="width:64px" aria-label="Own position precision" type="number" min="0" max="${max}" step="1" required value="${bits}" data-policy="position_precision"></td>
+            <td><input class="ch-table__name-input" aria-label="MQTT topic prefix" data-policy="topic_prefix" maxlength="160" placeholder="Global default" value="${this._esc(m.topic_prefix || '')}"></td>`;
     }
 
     _renderRows() {
@@ -166,7 +167,7 @@ class ChannelsConfigCard {
     _emptyRow() {
         return `
             <tr class="ch-table__row ch-table__row--empty">
-                <td colspan="8">No channels configured.</td>
+                <td colspan="9">No channels configured.</td>
             </tr>
         `;
     }
@@ -315,7 +316,13 @@ class ChannelsConfigCard {
                 this._setStatus('error', 'Channel names must be unique.');
                 return;
             }
+            const prefix = row.querySelector('[data-policy="topic_prefix"]').value.trim();
+            if (prefix && (!/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(prefix) || prefix.split("/").some(part => [".","..","2","json"].includes(part)))) {
+                this._setStatus("error", "Invalid MQTT topic prefix. Enter a prefix only, without /2/e.");
+                return;
+            }
             settings[ch.name] = {
+                topic_prefix: prefix,
                 uplink_enabled: row.querySelector('[data-policy="uplink_enabled"]').checked,
                 downlink_enabled: row.querySelector('[data-policy="downlink_enabled"]').checked,
                 position_precision: Number(bits.value),

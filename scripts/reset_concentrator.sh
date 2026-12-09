@@ -48,6 +48,39 @@ if [[ "$model" == "Bobcat 285" ]]; then
     exit 0
 fi
 
+# 29X: preserve the power/reset sequence tested on AXM1 and AXM2.
+if [[ "$model" == "Bobcat 29x" ]]; then
+    set -e
+    for n in 147 149; do
+        if [ ! -d "/sys/class/gpio/gpio$n" ]; then
+            echo "$n" > /sys/class/gpio/export
+            sleep 0.1
+        fi
+        echo out > "/sys/class/gpio/gpio$n/direction"
+    done
+    if [[ "${1:-}" == "--hold" ]]; then
+        echo 1 > /sys/class/gpio/gpio149/value
+        echo 0 > /sys/class/gpio/gpio147/value
+        exit 0
+    fi
+    echo 1 > /sys/class/gpio/gpio147/value
+    echo 0 > /sys/class/gpio/gpio149/value
+    sleep 0.3
+    echo 1 > /sys/class/gpio/gpio149/value
+    sleep 0.3
+    echo 0 > /sys/class/gpio/gpio149/value
+    sleep 1.5
+    for spi in /dev/spidev5.0 /dev/spidev5.1; do
+        if [[ -c "$spi" ]]; then
+            chown root:dialout "$spi"
+            chmod 660 "$spi"
+        fi
+    done
+    [[ -c /dev/spidev5.0 ]]
+    echo "Bobcat 29X concentrator powered and reset"
+    exit 0
+fi
+
 RESET_PINS="${RESET_GPIO:-17 25}"
 HOLD_MODE=false
 

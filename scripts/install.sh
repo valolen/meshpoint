@@ -616,7 +616,7 @@ fi
 
 # Grant access to SPI, UART, GPIO, and I2C
 usermod -a -G spi,gpio,dialout,i2c meshpoint 2>/dev/null || true
-if [[ "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)" == "Bobcat 285" ]]; then
+if _is_bobcat_board; then
     usermod -a -G dialout meshpoint
 fi
 

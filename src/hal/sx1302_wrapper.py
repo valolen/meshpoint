@@ -167,8 +167,8 @@ class SX1302Wrapper:
                 model = handle.read().rstrip(b"\x00")
         except OSError:
             model = b""
-        if model == b"Bobcat 285":
-            logger.info("Bobcat G285: reset handled by systemd")
+        if model in (b"Bobcat 285", b"Bobcat 29x"):
+            logger.info("Bobcat: reset handled by systemd")
             return
 
         if gpio_pins is None:

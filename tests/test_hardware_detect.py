@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, mock_open
 
 from src.cli.hardware_detect import (
     CARRIER_WISMESH,
     PLATFORM_GATEWAY,
     PLATFORM_NODE,
     detect_all,
+    detect_spi_devices,
 )
 from src.cli.hardware_probe import (
     _parse_chip_version,
@@ -94,3 +95,17 @@ class TestDetectAllPlatform(unittest.TestCase):
         self.assertFalse(report.concentrator_available)
         self.assertTrue(report.wismesh_hat_detected)
         self.assertEqual(report.carrier_type, CARRIER_WISMESH)
+
+
+class TestBobcatSPI(unittest.TestCase):
+    def test_native_spi_by_model(self):
+        for model, path in ((b"Bobcat 285\x00", "/dev/spidev1.0"),
+                            (b"Bobcat 29x\x00", "/dev/spidev5.0")):
+            with self.subTest(model=model), patch("builtins.open", mock_open(read_data=model)), patch("src.cli.hardware_detect.glob.glob", return_value=[path]) as globber:
+                self.assertEqual(detect_spi_devices(), [path])
+                globber.assert_called_once_with(path)
+
+    def test_other_board_uses_spi0(self):
+        with patch("builtins.open", mock_open(read_data=b"Raspberry Pi\x00")), patch("src.cli.hardware_detect.glob.glob", return_value=["/dev/spidev0.0"]) as globber:
+            self.assertEqual(detect_spi_devices(), ["/dev/spidev0.0"])
+            globber.assert_called_once_with("/dev/spidev0.*")

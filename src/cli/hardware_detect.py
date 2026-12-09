@@ -112,6 +112,8 @@ def detect_spi_devices() -> list[str]:
         model = b""
     if model == b"Bobcat 285":
         return glob.glob("/dev/spidev1.0")
+    if model == b"Bobcat 29x":
+        return glob.glob("/dev/spidev5.0")
     return sorted(glob.glob("/dev/spidev0.*"))
 
 

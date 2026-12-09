@@ -27,7 +27,7 @@
 .lorawan-monitor code{overflow-wrap:anywhere;white-space:normal}
 .lorawan-monitor summary{cursor:pointer;color:var(--accent-cyan)}
 
-.section[data-section="concentrator-channels"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
+.section[data-section="configuration/concentrator"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
 .lorawan-monitor .recovery-panel {margin-top:24px}
 .lorawan-monitor .recovery-panel[hidden] {display:none}
 .lorawan-monitor .recovery-panel .cfg-card__head {display:block}

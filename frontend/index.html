@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-recovery-2" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-concentrator-3" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -148,7 +148,6 @@
                             <span class="sidebar__badge" data-badge-for="radio" style="display:none"></span>
                         </a>
                     </li>
-                    <li class="sidebar__item"><a href="#/concentrator-channels" class="sidebar__link" data-route="concentrator-channels"><span class="sidebar__icon" aria-hidden="true">≋</span><span class="sidebar__label">Concentrator Channels</span></a></li>
                     <li class="sidebar__item"><a href="#/lorawan" class="sidebar__link" data-route="lorawan"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
                     <li class="sidebar__group-header" aria-hidden="true">
                         <span class="sidebar__group-header-label">Ops</span>
@@ -186,6 +185,7 @@
                             <li class="sidebar__subitem"><a href="#/configuration/identity" class="sidebar__link" data-route="configuration/identity"><span class="sidebar__label">Identity</span></a></li>
                             <li class="sidebar__subitem"><a href="#/configuration/radio" class="sidebar__link" data-route="configuration/radio"><span class="sidebar__label">Radio</span></a></li>
                             <li class="sidebar__subitem"><a href="#/configuration/channels" class="sidebar__link" data-route="configuration/channels"><span class="sidebar__label">Channels</span></a></li>
+                            <li class="sidebar__subitem" data-requires-section="configuration.concentrator"><a href="#/configuration/concentrator" class="sidebar__link" data-route="configuration/concentrator"><span class="sidebar__label">Concentrator</span></a></li>
                             <li class="sidebar__subitem"><a href="#/configuration/meshcore" class="sidebar__link" data-route="configuration/meshcore"><span class="sidebar__label">MeshCore</span></a></li>
                             <li class="sidebar__subitem"><a href="#/configuration/serial" class="sidebar__link" data-route="configuration/serial"><span class="sidebar__label">Serial</span></a></li>
                             <li class="sidebar__subitem"><a href="#/configuration/firmware" class="sidebar__link" data-route="configuration/firmware"><span class="sidebar__label">Firmware</span></a></li>
@@ -445,9 +445,9 @@
                 </div>
             </section>
 
-            <section class="section" data-section="concentrator-channels" style="display:none">
+            <section class="section" data-section="configuration/concentrator" style="display:none">
                 <div class="lorawan-monitor">
-                    <header><h1>Concentrator Channels</h1><div class="lorawan-controls"><button type="button" id="concentrator-refresh">Refresh</button></div></header>
+                    <header><h1>Concentrator</h1><div class="lorawan-controls"><button type="button" id="concentrator-refresh">Refresh</button></div></header>
                     <p>Read-only snapshot of the accepted HAL configuration. Not a hardware register readback.</p>
                     <div id="concentrator-status" role="status">Not loaded yet.</div>
                     <div class="cards" id="concentrator-summary"></div>
@@ -1057,7 +1057,7 @@
     <script src="js/terminal/terminal_search_overlay.js"></script>
     <script src="js/terminal/terminal_splash.js"></script>
     <script src="js/terminal/terminal_panel.js?v=terminal-20260911-1"></script>
-    <script src="sidebar/router.js"></script>
+    <script src="sidebar/router.js?v=axon-concentrator-1"></script>
     <script src="sidebar/sidebar_controller.js"></script>
     <script src="sidebar/sidebar_logo_pip.js"></script>
     <script src="sidebar/noise_floor_sparkline.js"></script>
@@ -1093,9 +1093,9 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
-    <script src="js/recovery_settings.js?v=2"></script>
-    <script src="js/concentrator_channels.js?v=2"></script>
-    <script src="js/app.js?v=axon-shared-display-1"></script>
+    <script src="js/recovery_settings.js?v=3"></script>
+    <script src="js/concentrator_channels.js?v=3"></script>
+    <script src="js/app.js?v=axon-concentrator-1"></script>
 <script>
     (() => {
         const grip = document.querySelector('.dashboard__splitter');

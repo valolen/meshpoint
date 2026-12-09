@@ -61,6 +61,6 @@ async function save(e){
 }
 window.bindRecoverySettings=router=>{
     setupRows();$("form").addEventListener("submit",save);
-    router.onRouteChange(route=>{active=route==="concentrator-channels";if(active&&!busy)load();else request?.abort();});
+    router.onRouteChange(route=>{active=route==="configuration/concentrator";if(active&&!busy)load();else request?.abort();});
 };
 })();

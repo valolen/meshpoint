@@ -71,6 +71,10 @@ class Router {
     _readRouteFromHash() {
         const raw = location.hash.replace(/^#\/?/, '').trim();
         if (!raw) return this._defaultRoute;
+        if (raw === 'concentrator-channels' && this._allowedRoutes.has('configuration/concentrator')) {
+            history.replaceState(null, '', '#/configuration/concentrator');
+            return 'configuration/concentrator';
+        }
         if (this._allowedRoutes.size && !this._allowedRoutes.has(raw)) {
             return this._defaultRoute;
         }

@@ -45,6 +45,7 @@ _ADMIN_SECTIONS: tuple[str, ...] = (
     "configuration.identity",
     "configuration.radio",
     "configuration.channels",
+    "configuration.concentrator",
     "configuration.meshcore",
     "configuration.serial",
     "configuration.transmit",

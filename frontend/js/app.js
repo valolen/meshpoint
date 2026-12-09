@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         defaultRoute: 'dashboard',
         allowedRoutes: [
             ...pluginPages.map(page => page.routeId),
-            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan', 'concentrator-channels',
+            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan', 'configuration/concentrator',
             'configuration/identity', 'configuration/radio',
             'configuration/channels', 'configuration/transmit',
             'configuration/mqtt',
@@ -279,7 +279,7 @@ function _bootConfigurationPanel(router) {
     const panel = new window.ConfigurationPanel();
     panel.bind();
     router.onRouteChange((route) => {
-        if (!route || !route.startsWith('configuration/')) return;
+        if (!route || !route.startsWith('configuration/') || route === 'configuration/concentrator') return;
         panel.onSectionEnter(route);
     });
 }
@@ -538,6 +538,7 @@ function _bootCommandPaletteAndKeymap(router) {
         ['configuration/identity', 'Go to Configuration · Identity', 'Configuration'],
         ['configuration/radio', 'Go to Configuration · Radio', 'Configuration'],
         ['configuration/channels', 'Go to Configuration · Channels', 'Configuration'],
+        ['configuration/concentrator', 'Go to Configuration · Concentrator', 'Configuration'],
         ['configuration/meshcore', 'Go to Configuration · MeshCore', 'Configuration'],
         ['configuration/serial', 'Go to Configuration · Serial', 'Configuration'],
         ['configuration/firmware', 'Go to Configuration · Firmware', 'Configuration'],

@@ -2,16 +2,22 @@
 "use strict";
 const $=id=>document.getElementById("recovery-"+id);
 let active=false, busy=false, request=null;
+function syncToggles(){
+    for(const id of ["lora","mqtt"]) $(id).closest("label").querySelector("span").textContent=$(id).checked?"On":"Off";
+}
 function setupRows(){
     for(let i=0;i<3;i++){
-        const row=document.createElement("div");row.className="recovery-admin";
-        for(const [suffix,caption,max] of [["id","Admin "+(i+1)+" Node ID",9],["key","Public Key (base64)",44]]){
-            const label=document.createElement("label");label.textContent=caption;
+        const row=document.createElement("tr");row.className="ch-table__row";
+        const idx=row.insertCell();idx.className="ch-table__idx";idx.textContent=i+1;
+        for(const [suffix,caption,max] of [["id","Node ID",9],["key","Public Key (base64)",44]]){
             const input=document.createElement("input");input.id="recovery-"+suffix+"-"+i;
-            input.maxLength=max;input.autocomplete="off";input.spellcheck=false;label.append(input);row.append(label);
+            input.className="ch-table__name-input";input.setAttribute("aria-label","Admin "+(i+1)+" "+caption);
+            input.placeholder=suffix==="id"?"!xxxxxxxx":"Base64 public key";
+            input.maxLength=max;input.autocomplete="off";input.spellcheck=false;row.insertCell().append(input);
         }
         $("admins").append(row);
     }
+    for(const id of ["lora","mqtt"]) $(id).addEventListener("change",syncToggles);
 }
 async function load(){
     request?.abort();const current=new AbortController();request=current;
@@ -24,7 +30,7 @@ async function load(){
         $("panel").hidden=false;
         const s=d.settings;
         $("identity").textContent="Local identity: "+(d.local_node_id||"Unavailable")+" · Meshtastic PKI: "+(d.pki_available?"Available":"Unavailable");
-        $("lora").checked=s.lora_enabled;$("mqtt").checked=s.mqtt_enabled;
+        $("lora").checked=s.lora_enabled;$("mqtt").checked=s.mqtt_enabled;syncToggles();
         $("root").value=s.mqtt_topic_root;$("preferred").value=s.preferred_transport;
         for(let i=0;i<3;i++){
             $("id-"+i).value=s.administrators[i]?.node_id||"";

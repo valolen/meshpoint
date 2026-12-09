@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-recovery-1" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-recovery-2" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -453,35 +453,39 @@
                     <div class="cards" id="concentrator-summary"></div>
                     <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
                     <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
-                    <article id="recovery-panel" class="recovery-panel" hidden>
-                        <header><h2>System Recovery</h2><span>Configuration preview · transport inactive</span></header>
-                        <p>Uses existing Meshtastic PKI. No recovery packets or commands are processed in this build.</p>
-                        <div id="recovery-identity" role="status"></div>
-                        <form id="recovery-form">
-                            <fieldset id="recovery-fields" disabled>
-                                <legend>Transport preferences (not active yet)</legend>
-                                <label><input type="checkbox" id="recovery-lora"> LoRa Recovery</label>
-                                <label><input type="checkbox" id="recovery-mqtt"> MQTT Recovery</label>
-                                <div class="recovery-grid">
-                                    <label>Recovery IF <input value="IF4 · planned" readonly></label>
-                                    <label>MQTT Topic Root <input id="recovery-root" maxlength="160" required></label>
-                                    <label>Preferred Transport <select id="recovery-preferred"><option value="auto">Auto</option><option value="lora">LoRa</option><option value="mqtt">MQTT</option></select></label>
+                    <article id="recovery-panel" class="cfg-card recovery-panel" hidden>
+                        <header class="cfg-card__head">
+                            <h3 class="cfg-card__title">System Recovery</h3>
+                            <p class="cfg-card__hint">Configuration preview · transport inactive. Uses existing Meshtastic PKI.</p>
+                        </header>
+                        <div class="cfg-preview"><span id="recovery-identity" class="cfg-field__resolved" role="status"></span></div>
+                        <form id="recovery-form" class="cfg-form">
+                            <fieldset id="recovery-fields" class="cfg-fieldset" disabled>
+                                <legend class="cfg-fieldset__legend">Transport preferences</legend>
+                                <div class="cfg-row">
+                                    <div class="cfg-field"><span class="cfg-field__label">LoRa Recovery</span><label class="ch-table__toggle"><input type="checkbox" id="recovery-lora" aria-label="LoRa Recovery"><span>Off</span></label></div>
+                                    <div class="cfg-field"><span class="cfg-field__label">MQTT Recovery</span><label class="ch-table__toggle"><input type="checkbox" id="recovery-mqtt" aria-label="MQTT Recovery"><span>Off</span></label></div>
                                 </div>
-                                <h3>Authorized Administrators</h3>
-                                <p>Maximum three manually trusted Node ID + Public Key pairs. Both values must match the same entry.</p>
-                                <div id="recovery-admins"></div>
-                                <button type="submit">Save Recovery Settings</button>
+                                <div class="cfg-row">
+                                    <label class="cfg-field"><span class="cfg-field__label">Recovery IF</span><input class="cfg-field__input" value="IF4 · planned" readonly></label>
+                                    <label class="cfg-field"><span class="cfg-field__label">MQTT Topic Root</span><input class="cfg-field__input" id="recovery-root" maxlength="160" required></label>
+                                    <label class="cfg-field"><span class="cfg-field__label">Preferred Transport</span><select class="cfg-field__input" id="recovery-preferred"><option value="auto">Auto</option><option value="lora">LoRa</option><option value="mqtt">MQTT</option></select></label>
+                                </div>
+                                <h3 class="cfg-card__title">Authorized Administrators</h3>
+                                <p class="cfg-card__hint">Maximum three manually trusted Node ID + Public Key pairs. Both values must match the same entry.</p>
+                                <div class="cfg-mc-channels"><table class="ch-table"><thead><tr><th scope="col">#</th><th scope="col">Node ID</th><th scope="col">Public Key (base64)</th></tr></thead><tbody id="recovery-admins"></tbody></table></div>
+                                <div class="cfg-card__actions"><button class="terminal-button terminal-button--primary" type="submit">Save Recovery Settings</button></div>
                             </fieldset>
                         </form>
-                        <p id="recovery-status" role="status"></p>
-                        <h3>Recovery Console</h3>
-                        <div class="recovery-grid">
-                            <label>Target Node ID <input placeholder="!xxxxxxxx" disabled></label>
-                            <label>Command <select disabled><option>ping</option><option>status</option><option>uptime</option></select></label>
-                            <label>Transport <select disabled><option>Auto</option><option>LoRa</option><option>MQTT</option></select></label>
+                        <p id="recovery-status" class="cfg-status" role="status"></p>
+                        <h3 class="cfg-card__title">Recovery Console</h3>
+                        <div class="cfg-row">
+                            <label class="cfg-field"><span class="cfg-field__label">Target Node ID</span><input class="cfg-field__input" placeholder="!xxxxxxxx" disabled></label>
+                            <label class="cfg-field"><span class="cfg-field__label">Command</span><select class="cfg-field__input" disabled><option>ping</option><option>status</option><option>uptime</option></select></label>
+                            <label class="cfg-field"><span class="cfg-field__label">Transport</span><select class="cfg-field__input" disabled><option>Auto</option><option>LoRa</option><option>MQTT</option></select></label>
                         </div>
-                        <button disabled>Send command</button>
-                        <pre class="recovery-terminal">Transport not implemented. No commands sent.</pre>
+                        <div class="cfg-card__actions"><button class="terminal-button terminal-button--primary" disabled>Send command</button></div>
+                        <pre class="cfg-preview recovery-terminal">Transport not implemented. No commands sent.</pre>
                     </article>
                 </div>
             </section>
@@ -1089,7 +1093,7 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
-    <script src="js/recovery_settings.js?v=1"></script>
+    <script src="js/recovery_settings.js?v=2"></script>
     <script src="js/concentrator_channels.js?v=2"></script>
     <script src="js/app.js?v=axon-shared-display-1"></script>
 <script>

@@ -28,11 +28,16 @@
 .lorawan-monitor summary{cursor:pointer;color:var(--accent-cyan)}
 
 .section[data-section="concentrator-channels"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
-.recovery-panel {margin:24px 0;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)}
-.recovery-panel fieldset {border:1px solid var(--border);border-radius:6px;padding:12px;min-width:0}
-.recovery-panel label {display:block;margin:8px 0;color:var(--text-secondary)}
-.recovery-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
-.recovery-panel input:not([type=checkbox]),.recovery-panel select {display:block;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text-primary)}
-.recovery-admin {display:grid;grid-template-columns:minmax(100px,1fr) minmax(160px,3fr);gap:12px;margin-bottom:8px}
-.recovery-panel button:disabled {opacity:.5;cursor:not-allowed}
-.recovery-terminal {padding:12px;border:1px solid var(--border);border-radius:5px;white-space:pre-wrap;color:var(--text-secondary)}
+.lorawan-monitor .recovery-panel {margin-top:24px}
+.lorawan-monitor .recovery-panel[hidden] {display:none}
+.lorawan-monitor .recovery-panel .cfg-card__head {display:block}
+.lorawan-monitor .recovery-panel .cfg-card__hint,.lorawan-monitor .recovery-panel .cfg-status {margin:0}
+.lorawan-monitor .recovery-panel .cfg-fieldset {min-width:0}
+.lorawan-monitor .recovery-panel .cfg-form,.lorawan-monitor .recovery-panel .cfg-card__actions {margin-top:12px}
+.lorawan-monitor .recovery-panel .cfg-field__input {min-width:0;width:100%;box-sizing:border-box}
+.lorawan-monitor .recovery-panel .cfg-mc-channels {overflow-x:auto}
+.lorawan-monitor .recovery-panel .ch-table td:nth-child(2) {width:160px}
+.lorawan-monitor .recovery-panel .ch-table__name-input {width:100%;box-sizing:border-box}
+.lorawan-monitor .recovery-panel .terminal-button--primary {background:var(--term-accent);color:#1a1d24;border-color:transparent;border-radius:8px}
+.lorawan-monitor .recovery-panel .terminal-button:disabled {opacity:.4;cursor:not-allowed}
+.recovery-terminal {white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}

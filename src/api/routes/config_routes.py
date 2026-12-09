@@ -944,3 +944,46 @@ async def update_channel_mqtt(
     save_section_to_yaml("mqtt", {"channel_settings": settings})
     _config.mqtt.channel_settings = settings
     return {"saved": True, "restart_required": True}
+
+
+# Recovery configuration preview: intentionally no command execution or transport.
+from src.recovery_settings import RecoverySettings
+
+
+@router.get("/recovery")
+async def get_recovery_settings(claims: SessionClaims = Depends(require_admin)):
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
+    from dataclasses import asdict
+    from pydantic import ValidationError
+    try:
+        settings = RecoverySettings.model_validate(asdict(_config.recovery))
+    except (ValidationError, TypeError):
+        raise HTTPException(409, "Invalid stored recovery configuration")
+    node_id = getattr(_tx_service, "source_node_id", None)
+    return {
+        "settings": settings.model_dump(),
+        "runtime_available": False,
+        "local_node_id": f"!{node_id:08x}" if node_id else None,
+        "pki_available": bool(_crypto and _crypto.has_pki()),
+    }
+
+
+@router.put("/recovery")
+async def update_recovery_settings(
+    req: RecoverySettings,
+    claims: SessionClaims = Depends(require_admin),
+    audit=Depends(get_audit_writer),
+):
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
+    from src.config import RecoveryConfig
+    updates = req.model_dump()
+    with audit.timed_action(user=claims.subject, action="config.recovery",
+                            params={"administrator_count": len(req.administrators)}):
+        try:
+            save_section_to_yaml("recovery", updates)
+        except OSError as exc:
+            raise HTTPException(500, "Could not save recovery settings") from exc
+        _config.recovery = RecoveryConfig(**updates)
+    return {"saved": True, "runtime_available": False}

@@ -46,6 +46,7 @@ async function refresh(){
 }
 window.bindConcentratorChannels=router=>{
     $("refresh").addEventListener("click",refresh);
+    window.bindRecoverySettings?.(router);
     router.onRouteChange(route=>{if(route==="concentrator-channels")refresh();else request?.abort();});
 };
 })();

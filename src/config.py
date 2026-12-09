@@ -384,9 +384,21 @@ class WebAuthConfig:
 
 
 @dataclass
+class RecoveryConfig:
+    # Preparation only. No transport consumes these settings yet.
+    lora_enabled: bool = False
+    mqtt_enabled: bool = False
+    if_chain: int = 4
+    mqtt_topic_root: str = "axon/recovery"
+    preferred_transport: str = "auto"
+    administrators: list[dict] = field(default_factory=list)
+
+
+@dataclass
 class AppConfig:
     plugin_sources_enabled: bool = False
     plugins: dict = field(default_factory=dict)
+    recovery: RecoveryConfig = field(default_factory=RecoveryConfig)
     radio: RadioConfig = field(default_factory=RadioConfig)
     meshtastic: MeshtasticConfig = field(default_factory=MeshtasticConfig)
     meshcore: MeshcoreConfig = field(default_factory=MeshcoreConfig)
@@ -493,6 +505,7 @@ def _apply_yaml(cfg: AppConfig, path: Path) -> None:
         serial_devices = _coerce_serial_devices(cap_raw.pop("serial"))
 
     section_map = {
+        "recovery": cfg.recovery,
         "radio": cfg.radio,
         "meshtastic": cfg.meshtastic,
         "meshcore": cfg.meshcore,

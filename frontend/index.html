@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-scroll-1" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-recovery-1" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -453,6 +453,36 @@
                     <div class="cards" id="concentrator-summary"></div>
                     <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
                     <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
+                    <article id="recovery-panel" class="recovery-panel" hidden>
+                        <header><h2>System Recovery</h2><span>Configuration preview · transport inactive</span></header>
+                        <p>Uses existing Meshtastic PKI. No recovery packets or commands are processed in this build.</p>
+                        <div id="recovery-identity" role="status"></div>
+                        <form id="recovery-form">
+                            <fieldset id="recovery-fields" disabled>
+                                <legend>Transport preferences (not active yet)</legend>
+                                <label><input type="checkbox" id="recovery-lora"> LoRa Recovery</label>
+                                <label><input type="checkbox" id="recovery-mqtt"> MQTT Recovery</label>
+                                <div class="recovery-grid">
+                                    <label>Recovery IF <input value="IF4 · planned" readonly></label>
+                                    <label>MQTT Topic Root <input id="recovery-root" maxlength="160" required></label>
+                                    <label>Preferred Transport <select id="recovery-preferred"><option value="auto">Auto</option><option value="lora">LoRa</option><option value="mqtt">MQTT</option></select></label>
+                                </div>
+                                <h3>Authorized Administrators</h3>
+                                <p>Maximum three manually trusted Node ID + Public Key pairs. Both values must match the same entry.</p>
+                                <div id="recovery-admins"></div>
+                                <button type="submit">Save Recovery Settings</button>
+                            </fieldset>
+                        </form>
+                        <p id="recovery-status" role="status"></p>
+                        <h3>Recovery Console</h3>
+                        <div class="recovery-grid">
+                            <label>Target Node ID <input placeholder="!xxxxxxxx" disabled></label>
+                            <label>Command <select disabled><option>ping</option><option>status</option><option>uptime</option></select></label>
+                            <label>Transport <select disabled><option>Auto</option><option>LoRa</option><option>MQTT</option></select></label>
+                        </div>
+                        <button disabled>Send command</button>
+                        <pre class="recovery-terminal">Transport not implemented. No commands sent.</pre>
+                    </article>
                 </div>
             </section>
             <section class="section" data-section="lorawan" style="display:none">
@@ -1059,7 +1089,8 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
-    <script src="js/concentrator_channels.js"></script>
+    <script src="js/recovery_settings.js?v=1"></script>
+    <script src="js/concentrator_channels.js?v=2"></script>
     <script src="js/app.js?v=axon-shared-display-1"></script>
 <script>
     (() => {

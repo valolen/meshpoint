@@ -26,3 +26,13 @@
 .lorawan-monitor td:last-child{white-space:normal;min-width:100px}
 .lorawan-monitor code{overflow-wrap:anywhere;white-space:normal}
 .lorawan-monitor summary{cursor:pointer;color:var(--accent-cyan)}
+
+.section[data-section="concentrator-channels"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
+.recovery-panel {margin:24px 0;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)}
+.recovery-panel fieldset {border:1px solid var(--border);border-radius:6px;padding:12px;min-width:0}
+.recovery-panel label {display:block;margin:8px 0;color:var(--text-secondary)}
+.recovery-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.recovery-panel input:not([type=checkbox]),.recovery-panel select {display:block;width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-card);color:var(--text-primary)}
+.recovery-admin {display:grid;grid-template-columns:minmax(100px,1fr) minmax(160px,3fr);gap:12px;margin-bottom:8px}
+.recovery-panel button:disabled {opacity:.5;cursor:not-allowed}
+.recovery-terminal {padding:12px;border:1px solid var(--border);border-radius:5px;white-space:pre-wrap;color:var(--text-secondary)}

@@ -190,7 +190,7 @@ class RecoveryRuntime:
                                               self.wrapper.channel_snapshot().get("started"),
                                               mqtt.connected if mqtt is not None else None,
                                               upstream_connected=upstream.is_connected if upstream is not None else None,
-                                              duty_remaining=remaining, rssi=sig.rssi, snr=sig.snr, extended=True)
+                                              duty_remaining=remaining, rssi=sig.rssi, snr=sig.snr, extended=True, counts=True)
                     response = await asyncio.to_thread(accept_status_request, codec, replay, raw.payload, provider)
                 else:
                     return True

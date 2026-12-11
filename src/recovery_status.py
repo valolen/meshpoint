@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import socket
 import struct
+import sqlite3
+from datetime import datetime, timedelta, timezone
 import time
 
 # Version, host/process uptime, CPU tenths %, temperature tenths C,
@@ -14,6 +16,8 @@ import time
 WIRE = struct.Struct("!BIIHhIIIIBB4s16s")
 UNKNOWN = 0xffffffff
 EXTRA = struct.Struct("!HBB4s6sIhh")
+COUNTS = struct.Struct("!HHH")
+COUNT_UNKNOWN = 65535
 
 
 def number(fn, maximum=UNKNOWN-1, fallback=UNKNOWN):
@@ -64,12 +68,28 @@ def _internet():
         return 0
 
 
-def _metric(value):
+def _metric(value, scale=10):
     try:
-        n = round(float(value)*10)
+        n = round(float(value)*scale)
         return n if -32767 <= n <= 32767 else -32768
     except (TypeError, ValueError, OverflowError):
         return -32768
+
+
+def _mesh_counts(database_path):
+    """Read only; bound SQL execution and exclude MQTT from direct observations."""
+    cutoff = (datetime.now(timezone.utc)-timedelta(hours=24)).isoformat()
+    deadline = time.monotonic()+0.5
+    try:
+        with sqlite3.connect(Path(database_path).resolve().as_uri()+"?mode=ro", uri=True, timeout=0.25) as db:
+            db.set_progress_handler(lambda: int(time.monotonic()>deadline), 1000)
+            total, active = db.execute(
+                "SELECT COUNT(*), COUNT(CASE WHEN last_heard >= ? THEN 1 END) FROM nodes WHERE protocol='meshtastic'", (cutoff,)).fetchone()
+            direct = db.execute(
+                "SELECT COUNT(DISTINCT source_id) FROM packets WHERE timestamp >= ? AND protocol='meshtastic' AND via_mqtt=0 AND rssi IS NOT NULL AND hop_start>0 AND hop_start=hop_limit", (cutoff,)).fetchone()[0]
+            return tuple(number(lambda: n, COUNT_UNKNOWN-1, COUNT_UNKNOWN) for n in (total,active,direct))
+    except (sqlite3.Error, OSError, ValueError):
+        return (COUNT_UNKNOWN,)*3
 
 
 def _temperature():
@@ -106,7 +126,7 @@ def _network():
         return bytes(4), b""
 
 
-def collect_status(database_path, process_started, radio_started, mqtt_connected, *, upstream_connected=None, duty_remaining=None, rssi=None, snr=None, extended=False):
+def collect_status(database_path, process_started, radio_started, mqtt_connected, *, upstream_connected=None, duty_remaining=None, rssi=None, snr=None, extended=False, counts=False):
     uptime = number(lambda: float(Path("/proc/uptime").read_text().split()[0]))
     process = number(lambda: time.monotonic()-process_started)
     cpu = number(_cpu, 1000, 65535)
@@ -124,23 +144,24 @@ def collect_status(database_path, process_started, radio_started, mqtt_connected
         disk_total = disk_used = UNKNOWN
     address, interface = _network()
     # Keep old callers/tests wire-compatible; live runtime explicitly requests v2.
-    data = WIRE.pack(2 if extended else 1, uptime, process, cpu if extended else 65535, temp, ram_total, ram_used,
+    data = WIRE.pack((3 if counts else 2) if extended else 1, uptime, process, cpu if extended else 65535, temp, ram_total, ram_used,
                      disk_total, disk_used, int(bool(radio_started)),
                      2 if mqtt_connected is None else int(bool(mqtt_connected)), address, interface)
     if not extended:
         return data
-    return data + EXTRA.pack(cpu, _internet(),
+    data += EXTRA.pack(cpu, _internet(),
                              2 if upstream_connected is None else int(bool(upstream_connected)),
                              _gateway(interface), _mac(interface),
                              number(lambda: duty_remaining, maximum=36000),
-                             _metric(rssi), _metric(snr))
+                             _metric(rssi), _metric(snr, 100 if counts else 10))
+    return data + COUNTS.pack(*_mesh_counts(database_path)) if counts else data
 
 
 def decode_status(payload):
-    if len(payload) not in (WIRE.size, WIRE.size+EXTRA.size):
+    if len(payload) not in (WIRE.size, WIRE.size+EXTRA.size, WIRE.size+EXTRA.size+COUNTS.size):
         raise ValueError("Invalid STATUS length")
     version, up, proc, cpu, temp, rt, ru, dt, du, radio, mqtt, ip, iface = WIRE.unpack(payload[:WIRE.size])
-    if version != (2 if len(payload)>WIRE.size else 1) or radio not in (0,1) or mqtt not in (0,1,2) or (cpu > 1000 and cpu != 65535):
+    if version != {WIRE.size:1, WIRE.size+EXTRA.size:2, WIRE.size+EXTRA.size+COUNTS.size:3}[len(payload)] or radio not in (0,1) or mqtt not in (0,1,2) or (cpu > 1000 and cpu != 65535):
         raise ValueError("Invalid STATUS values")
     def optional(n):
         return None if n == UNKNOWN else n
@@ -154,8 +175,8 @@ def decode_status(payload):
             "ipv4": str(ipaddress.IPv4Address(ip)) if any(ip) else None,
             "interface": iface.rstrip(b"\0").decode("utf-8", errors="replace") or None,
             "internet": "not tested"}
-    if version == 2:
-        current, internet, upstream, gateway, mac, duty, rssi, snr = EXTRA.unpack(payload[WIRE.size:])
+    if version >= 2:
+        current, internet, upstream, gateway, mac, duty, rssi, snr = EXTRA.unpack(payload[WIRE.size:WIRE.size+EXTRA.size])
         if (internet not in (0,1) or upstream not in (0,1,2)
                 or (current>1000 and current!=65535) or (duty>36000 and duty!=UNKNOWN)):
             raise ValueError("Invalid extended STATUS")
@@ -167,5 +188,8 @@ def decode_status(payload):
                       mac=mac.hex(":") if any(mac) else None,
                       recovery_remaining_ms=optional(duty),
                       request_rssi=None if rssi==-32768 else rssi/10,
-                      request_snr=None if snr==-32768 else snr/10)
+                      request_snr=None if snr==-32768 else snr/(100 if version==3 else 10))
+    if version == 3:
+        total, active, direct = COUNTS.unpack(payload[-COUNTS.size:])
+        result.update({k:None if n==COUNT_UNKNOWN else n for k,n in zip(('total_nodes','active_nodes_24h','direct_nodes_24h'),(total,active,direct))})
     return result

@@ -23,7 +23,7 @@ def serialized_hal(method):
     return call
 
 
-def send_immediate(wrapper, packet):
+def send_immediate(wrapper, packet, *, public_sync=False):
     """Wait for a free transmitter, send, and wait for bounded completion.
 
     Keep TX ownership across airtime, but release HAL_LOCK between polls so
@@ -44,7 +44,18 @@ def send_immediate(wrapper, packet):
                     airtime = wrapper.get_time_on_air(packet) / 1000.0
                     if airtime <= 0:
                         raise RuntimeError("HAL returned invalid TX airtime")
-                    result = wrapper._lib.lgw_send(ctypes.byref(packet))
+                    override = getattr(wrapper, "_recovery_tx_override", None)
+                    if public_sync and override is None:
+                        raise RuntimeError("Recovery TX sync override unavailable")
+                    # Always clear an available override on normal sends too.
+                    # If the selector fails, do not call lgw_send.
+                    if override is not None and override(0x34 if public_sync else 0) != 0:
+                        raise RuntimeError("TX sync selection failed")
+                    try:
+                        result = wrapper._lib.lgw_send(ctypes.byref(packet))
+                    finally:
+                        if override is not None and override(0) != 0:
+                            raise RuntimeError("TX sync restoration failed")
                     if result != 0:
                         return result
                     generation = wrapper._generation

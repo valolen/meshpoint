@@ -103,6 +103,7 @@ class SX1302Wrapper:
         sx1261_spi_path: str = "",
     ):
         self._lib: Optional[ctypes.CDLL] = None
+        self._recovery_tx_override = None
         self._lib_path = lib_path or self._find_library()
         self._spi_path = spi_path
         self._sx1261_spi_path = sx1261_spi_path
@@ -137,6 +138,14 @@ class SX1302Wrapper:
             self._multi_sf_public = marker() == 0x34
         if self._multi_sf_public:
             logger.info("AXON HAL: Multi-SF public sync 0x34, isolated passive capture")
+        override = getattr(self._lib, "axon_recovery_tx_syncword", None)
+        self._recovery_tx_override = None
+        if override is not None:
+            override.argtypes = [ctypes.c_int]
+            override.restype = ctypes.c_int
+            if override(0) != 0:
+                raise RuntimeError("Cannot initialize TX sync selector")
+            self._recovery_tx_override = override
         logger.info("Loaded libloragw from %s", self._lib_path)
 
     @property
@@ -433,6 +442,10 @@ class SX1302Wrapper:
                     service_syncword=self._configured_syncword,
                     service_preamble=16 if self._started and self._service_modem_enabled else None)
         return data
+
+    @property
+    def recovery_tx_sync_available(self) -> bool:
+        return self._recovery_tx_override is not None
 
     # ── TX operations ───────────────────────────────────────────────
 

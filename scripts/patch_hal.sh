@@ -141,6 +141,42 @@ print("AXON multi-SF sync:", "0x34" if mode == "--dual-sync" else "shared/origin
 AXONSYNC
 fi
 
+# Add a TX-only override, leaving the normal TX globals and all RX registers
+# untouched. Python must hold TX_LOCK and HAL_LOCK around override + lgw_send.
+# Default (0) always follows the established Meshtastic TX configuration.
+python3 - "$HAL_SRC" <<'AXONTX'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+marker = "int axon_recovery_tx_syncword(int syncword)"
+if marker not in s:
+    anchor = "static uint8_t sx1302_tx_sw_peak2 = 4;"
+    if s.count(anchor) != 1:
+        raise SystemExit("ABORT: expected patched TX peak variables")
+    s = s.replace(anchor, anchor + """
+static int axon_tx_public_override = 0;
+int axon_recovery_tx_syncword(int syncword) {
+    if (syncword != 0 && syncword != 0x34) return -1;
+    axon_tx_public_override = (syncword == 0x34);
+    return 0;
+}
+""", 1)
+    for peak, public in ((1, 6), (2, 8)):
+        old = f"PEAK{peak}_POS(pkt_data->rf_chain), sx1302_tx_sw_peak{peak})"
+        new = f"PEAK{peak}_POS(pkt_data->rf_chain), axon_tx_public_override ? {public} : sx1302_tx_sw_peak{peak})"
+        if s.count(old) != 1:
+            raise SystemExit(f"ABORT: expected one TX register write for peak {peak}")
+        s = s.replace(old, new, 1)
+    p.write_text(s)
+else:
+    for peak, public in ((1, 6), (2, 8)):
+        expected = f"PEAK{peak}_POS(pkt_data->rf_chain), axon_tx_public_override ? {public} : sx1302_tx_sw_peak{peak})"
+        if s.count(expected) != 1:
+            raise SystemExit("ABORT: incomplete Recovery TX patch")
+print("AXON TX-only public sync override available")
+AXONTX
+
 info "Compiling libloragw (this takes a few minutes)..."
 cd "$HAL_DIR"
 mkdir -p pic_obj

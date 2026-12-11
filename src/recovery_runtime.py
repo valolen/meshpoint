@@ -40,10 +40,11 @@ def build_packet(frame):
 
 
 class RecoveryRuntime:
-    def __init__(self, config, identity, tx, mqtt_provider=lambda: None):
+    def __init__(self, config, identity, tx, mqtt_provider=lambda: None, upstream_provider=lambda: None):
         self.config = config
         self._process_started = time.monotonic()
         self._mqtt_provider = mqtt_provider
+        self._upstream_provider = upstream_provider
         self.node_id, self.keypair = identity
         self.tx = tx
         self.wrapper = getattr(tx, "_wrapper", None)
@@ -167,7 +168,9 @@ class RecoveryRuntime:
                             accept_pong(codec, replay, request, raw.payload)
                             future.set_result(True)
                         else:
-                            future.set_result(accept_status_response(codec, replay, request, raw.payload))
+                            result = accept_status_response(codec, replay, request, raw.payload)
+                            result.update(response_rssi=sig.rssi, response_snr=sig.snr)
+                            future.set_result(result)
             elif packet.kind == Kind.REQUEST:
                 # A bounded responder; never queue unlimited authenticated requests.
                 if len(self._jobs) >= 2:
@@ -178,9 +181,16 @@ class RecoveryRuntime:
                 elif command == Command.STATUS:
                     def provider():
                         mqtt = self._mqtt_provider()
+                        upstream = self._upstream_provider()
+                        try:
+                            remaining = self._duty.remaining_ms()
+                        except (RuntimeError, OSError):
+                            remaining = None
                         return collect_status(self.config.storage.database_path, self._process_started,
                                               self.wrapper.channel_snapshot().get("started"),
-                                              mqtt.connected if mqtt is not None else None)
+                                              mqtt.connected if mqtt is not None else None,
+                                              upstream_connected=upstream.is_connected if upstream is not None else None,
+                                              duty_remaining=remaining, rssi=sig.rssi, snr=sig.snr, extended=True)
                     response = await asyncio.to_thread(accept_status_request, codec, replay, raw.payload, provider)
                 else:
                     return True

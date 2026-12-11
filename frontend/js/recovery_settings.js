@@ -64,7 +64,7 @@ async function save(e){
 function formatStatus(s){
     const val=(v,unit="")=>v==null?"Unknown":v+unit;
     const duration=v=>v==null?"Unknown":Math.floor(v/86400)+"d "+Math.floor(v%86400/3600)+"h "+Math.floor(v%3600/60)+"m";
-    return ["SYSTEM","Uptime: "+duration(s.uptime_seconds),"CPU avg since boot: "+val(s.cpu_average_percent,"%"),"CPU temp: "+val(s.cpu_temperature_c," °C"),"RAM: "+val(s.ram_used_mib)+" / "+val(s.ram_total_mib," MiB"),"Disk: "+val(s.disk_used_mib)+" / "+val(s.disk_total_mib," MiB"),"","SERVICES","Meshpoint: "+s.meshpoint,"MP runtime uptime: "+duration(s.meshpoint_uptime_seconds),"LoRa: "+s.radio,"MQTT: "+s.mqtt,"","NETWORK","Interface: "+val(s.interface),"IPv4: "+val(s.ipv4),"Internet: "+s.internet].join("\n");
+    return ["SYSTEM","Uptime: "+duration(s.uptime_seconds),(s.cpu_percent!==undefined?"CPU: "+val(s.cpu_percent,"%"):"CPU avg since boot: "+val(s.cpu_average_percent,"%")),"CPU temp: "+val(s.cpu_temperature_c," °C"),"RAM: "+val(s.ram_used_mib)+" / "+val(s.ram_total_mib," MiB"),"Disk: "+val(s.disk_used_mib)+" / "+val(s.disk_total_mib," MiB"),"","SERVICES","Meshpoint: "+s.meshpoint,"MP runtime uptime: "+duration(s.meshpoint_uptime_seconds),"LoRa: "+s.radio,"MQTT: "+s.mqtt,"","NETWORK","Interface: "+val(s.interface),"IPv4: "+val(s.ipv4),"Internet: "+s.internet,...(s.meshradar!==undefined?["MeshRadar: "+s.meshradar,"Gateway: "+val(s.gateway),"MAC: "+val(s.mac),"","RECOVERY","Remaining airtime: "+val(s.recovery_remaining_ms," ms"),"Request RSSI / SNR: "+val(s.request_rssi," dBm")+" / "+val(s.request_snr," dB"),"Response RSSI / SNR: "+val(s.response_rssi," dBm")+" / "+val(s.response_snr," dB")]:[])].join("\n");
 }
 async function ping(){
     const command=$("command").value;

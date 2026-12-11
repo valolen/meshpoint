@@ -42,3 +42,12 @@ class RecoveryDutyLedger:
                 db.execute("INSERT INTO recovery_airtime VALUES (?, ?)", (current, airtime_ms))
         except sqlite3.Error as exc:
             raise RecoveryDutyRejected("Airtime reservation failed") from exc
+
+    def remaining_ms(self, *, now=None):
+        current = int(time.time()) if now is None else now
+        with sqlite3.connect(self.path, timeout=5) as db:
+            highwater = db.execute("SELECT highwater FROM recovery_duty_clock WHERE id=1").fetchone()[0]
+            if current < highwater:
+                raise RecoveryDutyRejected("Clock rollback")
+            used = db.execute("SELECT COALESCE(SUM(airtime_ms),0) FROM recovery_airtime WHERE stamp >= ?", (current-WINDOW_SECONDS,)).fetchone()[0]
+            return max(0, BUDGET_MS-used)

@@ -456,7 +456,7 @@
                     <article id="recovery-panel" class="cfg-card recovery-panel" hidden>
                         <header class="cfg-card__head">
                             <h3 class="cfg-card__title">System Recovery</h3>
-                            <p class="cfg-card__hint">Configuration preview · transport inactive. Uses existing Meshtastic PKI.</p>
+                            <p class="cfg-card__hint">Experimental LoRa PING · uses existing Meshtastic PKI.</p>
                         </header>
                         <div class="cfg-preview"><span id="recovery-identity" class="cfg-field__resolved" role="status"></span></div>
                         <form id="recovery-form" class="cfg-form">
@@ -467,7 +467,7 @@
                                     <div class="cfg-field"><span class="cfg-field__label">MQTT Recovery</span><label class="ch-table__toggle"><input type="checkbox" id="recovery-mqtt" aria-label="MQTT Recovery"><span>Off</span></label></div>
                                 </div>
                                 <div class="cfg-row">
-                                    <label class="cfg-field"><span class="cfg-field__label">Recovery IF</span><input class="cfg-field__input" value="IF4 · planned" readonly></label>
+                                    <label class="cfg-field"><span class="cfg-field__label">Recovery IF</span><input class="cfg-field__input" value="IF4 · 868.300 MHz" readonly></label>
                                     <label class="cfg-field"><span class="cfg-field__label">MQTT Topic Root</span><input class="cfg-field__input" id="recovery-root" maxlength="160" required></label>
                                     <label class="cfg-field"><span class="cfg-field__label">Preferred Transport</span><select class="cfg-field__input" id="recovery-preferred"><option value="auto">Auto</option><option value="lora">LoRa</option><option value="mqtt">MQTT</option></select></label>
                                 </div>
@@ -480,12 +480,12 @@
                         <p id="recovery-status" class="cfg-status" role="status"></p>
                         <h3 class="cfg-card__title">Recovery Console</h3>
                         <div class="cfg-row">
-                            <label class="cfg-field"><span class="cfg-field__label">Target Node ID</span><input class="cfg-field__input" placeholder="!xxxxxxxx" disabled></label>
+                            <label class="cfg-field"><span class="cfg-field__label">Target Node ID</span><input class="cfg-field__input" id="recovery-target" placeholder="!xxxxxxxx" disabled></label>
                             <label class="cfg-field"><span class="cfg-field__label">Command</span><select class="cfg-field__input" disabled><option>ping</option><option>status</option><option>uptime</option></select></label>
-                            <label class="cfg-field"><span class="cfg-field__label">Transport</span><select class="cfg-field__input" disabled><option>Auto</option><option>LoRa</option><option>MQTT</option></select></label>
+                            <label class="cfg-field"><span class="cfg-field__label">Transport</span><select class="cfg-field__input" disabled><option>LoRa</option></select></label>
                         </div>
-                        <div class="cfg-card__actions"><button class="terminal-button terminal-button--primary" disabled>Send command</button></div>
-                        <pre class="cfg-preview recovery-terminal">Transport not implemented. No commands sent.</pre>
+                        <div class="cfg-card__actions"><button class="terminal-button terminal-button--primary" id="recovery-send" disabled>Send PING</button></div>
+                        <pre id="recovery-result" class="cfg-preview recovery-terminal">No commands sent.</pre>
                     </article>
                 </div>
             </section>

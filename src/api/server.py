@@ -200,6 +200,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
         message_repo = MessageRepository(pipeline.database)
         tx_service = _build_tx_service(config, pipeline)
+        from src.recovery_runtime import RecoveryRuntime
+        pipeline.recovery_runtime = RecoveryRuntime(config, pipeline._recovery_identity, tx_service)
         if tx_service is not None and pipeline.mqtt_publisher is not None:
             pipeline.mqtt_publisher.set_local_node_id(tx_service.source_node_id)
             tx_service.set_mqtt_trace_publisher(pipeline.mqtt_publisher.publish_own_private_trace)
@@ -1749,6 +1751,7 @@ def _init_routes(
         channel_hash_resolver=channel_hash_resolver,
         serial_sources=_find_serial_sources(coord),
         meshcore_sources=_find_meshcore_sources(coord),
+        recovery_runtime=coord.recovery_runtime,
     )
     mqtt_config_routes.init_routes(
         config=config,

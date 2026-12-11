@@ -52,6 +52,7 @@ _channel_hash_resolver = None
 _serial_sources: list = []
 _bridge_status_provider = None
 _meshcore_sources: list = []
+_recovery_runtime = None
 
 
 class DashboardUpdate(BaseModel):
@@ -151,9 +152,11 @@ def init_routes(
     serial_sources: list | None = None,
     bridge_status_provider=None,
     meshcore_sources: list | None = None,
+    recovery_runtime=None,
 ) -> None:
     global _config, _crypto, _tx_service, _identity, _channel_hash_resolver
-    global _serial_sources, _meshcore_sources, _bridge_status_provider
+    global _serial_sources, _meshcore_sources, _bridge_status_provider, _recovery_runtime
+    _recovery_runtime = recovery_runtime
     _config = config
     _crypto = crypto
     _tx_service = tx_service
@@ -963,7 +966,8 @@ async def get_recovery_settings(claims: SessionClaims = Depends(require_admin)):
     node_id = getattr(_tx_service, "source_node_id", None)
     return {
         "settings": settings.model_dump(),
-        "runtime_available": False,
+        "runtime_available": bool(_recovery_runtime and not _recovery_runtime.readiness()),
+        "runtime_reason": _recovery_runtime.readiness() if _recovery_runtime else "Runtime unavailable",
         "local_node_id": f"!{node_id:08x}" if node_id else None,
         "pki_available": bool(_crypto and _crypto.has_pki()),
     }
@@ -986,4 +990,23 @@ async def update_recovery_settings(
         except OSError as exc:
             raise HTTPException(500, "Could not save recovery settings") from exc
         _config.recovery = RecoveryConfig(**updates)
-    return {"saved": True, "runtime_available": False}
+    return {"saved": True, "runtime_available": bool(_recovery_runtime and not _recovery_runtime.readiness())}
+
+
+class RecoveryPingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    node_id: StrictStr = Field(pattern=r"^!?[0-9a-fA-F]{8}$")
+
+
+@router.post("/recovery/ping")
+async def recovery_ping(req: RecoveryPingRequest, claims: SessionClaims = Depends(require_admin),
+                        audit=Depends(get_audit_writer)):
+    from src.recovery_protocol import RecoveryRejected
+    if _recovery_runtime is None:
+        raise HTTPException(503, "Recovery runtime unavailable")
+    try:
+        with audit.timed_action(user=claims.subject, action="recovery.ping",
+                                params={"node_id": req.node_id}):
+            return await _recovery_runtime.ping(int(req.node_id.lstrip("!"), 16))
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc

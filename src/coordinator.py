@@ -43,6 +43,7 @@ class PipelineCoordinator:
         self._db = DatabaseManager(config.storage.database_path)
         self._crypto = CryptoService(config.meshtastic.default_key_b64)
         self._recovery_identity = (None, None)
+        self.recovery_runtime = None
         self._router = PacketRouter(self._crypto)
         self._capture = CaptureCoordinator()
         relay_cfg = config.relay
@@ -418,6 +419,8 @@ class PipelineCoordinator:
 
     async def _process_capture(self, raw: RawCapture) -> None:
         from src.recovery_rx import inspect_recovery
+        if self.recovery_runtime is not None and await self.recovery_runtime.receive(raw):
+            return
         if inspect_recovery(raw, self._config, *self._recovery_identity):
             return
         # Public-sync concentrator frames must never enter mesh decoding,

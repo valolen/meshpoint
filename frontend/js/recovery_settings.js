@@ -36,7 +36,9 @@ async function load(){
             $("id-"+i).value=s.administrators[i]?.node_id||"";
             $("key-"+i).value=s.administrators[i]?.public_key||"";
         }
-        $("status").textContent=s.administrators.length+" / 3 administrators configured. Transport inactive.";
+        $("status").textContent=s.administrators.length+" / 3 administrators configured. "+(d.runtime_available?"LoRa PING ready.":d.runtime_reason||"Transport inactive.");
+        $("target").disabled=$("send").disabled=!d.runtime_available;
+        if (!$("target").value) $("target").value=s.administrators[0]?.node_id||"";
         $("fields").disabled=false;
     }catch(e){if(!current.signal.aborted){$("panel").hidden=false;$("status").textContent="Unable to load settings: "+e.message;}}
 }
@@ -55,11 +57,20 @@ async function save(e){
     try{
         const res=await fetch("/api/config/recovery",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(settings)});
         if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(typeof d.detail==="string"?d.detail:"Invalid recovery settings (HTTP "+res.status+")");}
-        $("status").textContent="Saved. Transport remains inactive.";
+        await load();
     }catch(e){$("status").textContent="Save failed: "+e.message;}
     finally{busy=false;if(active)$("fields").disabled=false;}
 }
+async function ping(){
+    $("send").disabled=true;$("result").textContent="Sending PING…";
+    try{
+        const res=await fetch("/api/config/recovery/ping",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({node_id:$("target").value.trim()})});
+        const d=await res.json();if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"HTTP "+res.status);
+        $("result").textContent=d.response+" · LoRa · "+d.elapsed_ms+" ms";
+    }catch(e){$("result").textContent=e.message;}finally{if(active)await load();}
+}
 window.bindRecoverySettings=router=>{
+    $("send").addEventListener("click",ping);
     setupRows();$("form").addEventListener("submit",save);
     router.onRouteChange(route=>{active=route==="configuration/concentrator";if(active&&!busy)load();else request?.abort();});
 };

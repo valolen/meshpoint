@@ -18,7 +18,7 @@ Read this first when continuing in a new ChatGPT conversation. This is the AXON 
 Repurpose cheap Helium-era Bobcat Miner 300 units as AXON Meshtastic base stations, native RF transceivers, local network monitors, MQTT bridges and passive LoRaWAN monitors. Prefer local-first architecture, protocol isolation and independent multi-site operation. Native SX1302 operation does not require an external SX1262.
 - Primary unit: Bobcat Miner 300 G295 (29X), Rockchip RK3566 aarch64, SX1302 concentrator; G295 guide lists 2 GB RAM and 64 GB eMMC. Wi-Fi and Ethernet available.
 - First unit cost EUR 20; second unit purchased EUR 27 including delivery. Two units (AXM1 and AXM2) are now deployed and field-tested; five Bobcats total are available, four for the owner and one for a friend.
-- Hostname bobcat-29x; recorded OS Armbian-unofficial 26.02 rolling, Debian 12 bookworm, kernel 6.18.4-current-rockchip64. Local timezone Europe/Vilnius.
+- Hostname bobcat-29x; recorded OS Armbian-unofficial 26.02 rolling, Debian 12 bookworm, kernel 6.18.4-current-rockchip64.
 - SPI devices /dev/spidev5.0 and /dev/spidev5.1; concentrator on 5.0. Overlay spi5-m1. G295 GPIO 149 reset, 147 TX amplifier rail. Do not apply G285 wiring recipe to G295.
 - G295 installation details: [BOBCAT-300.md](BOBCAT-300.md). The guide's upstream clone/update instructions must be adapted to AXON branch, not main.
 - Keep linux-image-current-rockchip64, linux-dtb-current-rockchip64 and linux-u-boot-bobcat-29x-current held. Avoid generic apt upgrade and installer distro upgrades; preserve board-specific systemd drop-ins and SPI/GPIO preparation.
@@ -300,7 +300,7 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 ## 2026-12-10 — Concentrator, System Recovery preparation and external review
 
 - AXM3 (G285): native SPI1 and dual-sync HAL verified in owner-supplied output; IF8 private Meshtastic sync 0x2B, IF0–IF7 public sync 0x34. Real LoRaWAN joins and Meshtastic traceroute observed. Not a complete sensitivity/concurrency test.
-- AXU1 (290-series board prepared for Ukraine): online, native concentrator power/reset and SPI detection changes at a62d89d. Owner screenshot confirms all nine IFs enabled and existing Meshtastic PKI available. Automatic install coverage across board revisions is not established.
+- AXU1 (290-series test board): online, native concentrator power/reset and SPI detection changes at a62d89d. Owner screenshot confirms all nine IFs enabled and existing Meshtastic PKI available. Automatic install coverage across board revisions is not established.
 - AXM3 and AXU1 use zero RF0 offset in observed plan. Existing AXM1/AXM2 offsets were previously set to -75 kHz. Preserve current per-device settings; no offset experiment authorized here.
 - Owner's test plan: AXM2, AXM3 and AXU1; AXM1 remains stable for now. Verify deployed commits and physical proximity before radio tests.
 - 8dc07eb: authenticated read-only concentrator snapshot endpoint GET /api/concentrator/channels; accepted HAL configuration, not hardware register readback. IF0–IF8, RF centers, dual sync, multichannel, mask and preambles. AXM3 screenshot confirmed the view.

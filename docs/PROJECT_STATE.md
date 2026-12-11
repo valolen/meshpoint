@@ -1,13 +1,13 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-10. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-11. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Latest source checkpoint before this documentation update: 2de2a51 (Concentrator moved to Configuration). System Recovery preview and dual-sync channel table seen on AXU1; final styling/navigation update deployment not yet verified. Earlier sections contain historical checkpoints; prefer the latest dated milestone.
+- Latest source checkpoint before this documentation update: 31f9906 (Recovery STATUS signal precision and compact mesh counts). Earlier sections are historical; prefer the latest dated milestone.
 - Own roadmap and gaps stay in PROJECT_STATE and KNOWN_GAPS. External code candidates and upstream adoption are tracked separately in [TO_FORK.md](TO_FORK.md).
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
@@ -317,3 +317,9 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 - Optional independent MQTT transport, own topic root and request/response subscriptions, QoS 1, no retained commands. Same authenticated protocol, replay protection and authorization across both transports. No ordinary mesh bridging.
 - Existing X25519 PKI, domain-separated key derivation and authenticated encryption; bind source and destination identities, authenticate possession of the private key. Strict same-record Node ID AND public key authorization, at most three manually trusted pairs, no automatic trust from NodeDB. Persistent replay protection; unauthorized traffic silent. Actual crypto/protocol not implemented.
 - Initial tests ping/PONG, status, uptime; then fixed allowlisted Linux status/recovery commands, audit and verified completion. No system execution before authentication/replay tests. Long-term independence from Meshpoint requires a single safe SX1302 owner; do not run two HAL owners. UI preview is not an operational recovery service.
+
+## 2026-12-11 — Live System Recovery milestone
+- f46f807: PING and basic STATUS operational on AXM2/AXU1. Dual-sync HAL rebuilt on both, ordinary traceroute passed; matching Multi-SF preamble 16 resolved initial asymmetric Recovery reception. Bidirectional PING 343/357 ms and basic STATUS 443/448 ms; 17 focused tests passed on both.
+- 72fb0a9: extended STATUS (sampled CPU, TCP reachability, gateway/MAC, MeshRadar, airtime remaining and signal in both directions). User reported 19 passing tests and one successful extended STATUS (1639 ms).
+- 31f9906: RSSI one decimal, SNR two decimals with version 3 wire precision; three uint16 node counts, unknown sentinel, bounded read-only SQL. Direct count means unique Meshtastic sources with retained non-MQTT RF packets, RSSI and known zero hops in last 24 hours; excludes unknown hop-start and does not establish every direct neighbor. Latest revision not yet tested on hardware or by pytest. New receiver accepts STATUS v1/v2/v3; update both peers for v3 replies. No HAL or RF offset change.
+- Agreed final command set: PING, STATUS, RESTART, REBOOT, SEND, TRACE, RAW API. Same command set on LoRa/MQTT. Root password confirmation for RESTART/REBOOT/RAW API, no storage; authentication design and secure password transport require validation before execution. RAW API restricted to supported Meshtastic Client API commands with compact OK/FAILED response; local GUI API Reference with copyable syntax/examples. No bulk node/history export, arbitrary shell, background polling or automatic repeated execution. MQTT and independent service remain pending.

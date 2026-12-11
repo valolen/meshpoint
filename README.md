@@ -20,7 +20,7 @@
 
 AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dashboard, messaging, storage and optional cloud integration. Our focus is to connect independent mesh coverage areas over MQTT while retaining local RF operation, explicit privacy controls and useful diagnostics, using affordable retired LoRaWAN mining hardware.
 
-**Field checkpoint: December 6, 2026.** Two EU868 Bobcat Miner 300 G295 (29X) units running 64-bit Armbian have been used for live validation. AXON is an independent AGPLv3 development fork, not an official upstream release.
+**Field checkpoint: December 11, 2026.** Two EU868 Bobcat Miner 300 G295 (29X) units running 64-bit Armbian have been used for live validation. AXON is an independent AGPLv3 development fork, not an official upstream release.
 
 | Area | AXON additions and enhancements over the v0.8.0 baseline | Status |
 |---|---|---|
@@ -32,6 +32,7 @@ AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dash
 | Meshtastic client API | Native TCP port 4403: configuration and node snapshot, live receive, text and traceroute; private PSKs not exposed | MeshDeck and Meshhessen tested; restricted to trusted networks |
 | Bluetooth LE | Experimental native Meshtastic GATT using the shared client session, pairing window and PIN UI | Meshtastic iOS and SocialMesh connection, messaging and traceroute verified; pairing UI validation pending |
 | Concentrator | Dedicated active Meshtastic profile plus experimental multi-SF reception and isolated passive public-sync LoRaWAN capture | Bobcat field-tested; full RF qualification pending |
+| System Recovery | Independent public-sync RF management channel on IF4, mutually trusted Meshtastic PKI identities, encrypted PING and compact system/network STATUS, replay protection and persistent airtime accounting | Bidirectional PING and extended STATUS field-tested; latest counters pending verification |
 | LoRaWAN monitor | Local passive frame decoding, DevEUI/DevAddr observations, network labels and retained frame history | Real traffic observed; no LoRaWAN TX or network server |
 | Relay | Optional RSSI filtering, disabled by default for native Meshtastic; existing hop/rate/duty safeguards retained | Implemented; focused tests passed, controlled RF validation pending |
 | Node management | Server-persisted favorites, compact Msg / Map / Trace actions, local node indicators and filters | Favorites persistence verified; CLIENT_BASE behavior planned |
@@ -47,6 +48,18 @@ This enables communication across independent coverage areas where direct RF con
 **Verified:** bidirectional private-channel DM delivery between two Bobcats without direct RF connectivity, plus delivery from Bobcat to an original Meshtastic node. Group text received through MQTT also appears locally in Messages and is forwarded over RF; a subsequent RF copy updates signal information rather than creating a second chat message.
 
 **Current limits:** native DM sending still attempts RF transmission first, and MQTT publication follows successful native TX. A dedicated MQTT-only/no-RF-send mode, MQTT ACK/retry and reverse stock-firmware interoperability remain open.
+
+### Highlight: System Recovery without Internet
+
+AXON can exchange authenticated, encrypted management requests directly between trusted Bobcats over a dedicated 868.300 MHz LoRa service channel, separate from ordinary EU_868 LongFast traffic at 869.525 MHz. The same concentrator is used; no additional radio, MQTT connection or Internet path is required for the exchange. Both peers must explicitly configure each other's Node ID and existing Meshtastic X25519 public key (maximum three trusted peers). The protocol uses domain-separated AES-GCM keys, timestamp checks, persistent replay protection and a separate conservative airtime ledger. Static identities do not provide forward secrecy.
+
+The admin-only System Recovery console currently supports PING and STATUS. STATUS reports host and service uptime, sampled CPU load, temperature, memory, disk, concentrator and MQTT state, MeshRadar connection, active network interface, IPv4, gateway, MAC, a bounded TCP reachability probe, remaining Recovery airtime and bidirectional signal metrics. Compact Meshtastic node counters are implemented in the latest revision, pending field verification. A failed TCP probe does not establish that all Internet connectivity is unavailable. The airtime balance is measured before the response itself.
+
+**Verified December 11:** AXM2 and AXU1 exchanged PING in both directions (343/357 ms), basic STATUS in both directions (443/448 ms), and extended STATUS in one reported direction (1639 ms). Nineteen focused tests passed before the latest counter and formatting revision. Multi-SF RX preamble 16 is required. Normal Meshtastic traceroute passed after the HAL change.
+
+**Current limits:** experimental opt-in operation; requires appropriate HAL, confirmed antenna ERP and exclusive subband accounting, synchronized clocks and a running Meshpoint process. No automatic polling or relay. MQTT Recovery transport, password-confirmed RESTART/REBOOT, SEND, TRACE, restricted RAW API and local copyable API Reference are planned, not implemented. A standalone Recovery service is also planned. No arbitrary Linux shell access or bulk node/history export is planned.
+
+See [Recovery protocol and field checkpoints](docs/RECOVERY_PROTOCOL.md).
 
 ### Compatible Meshtastic clients
 
@@ -69,6 +82,7 @@ These are basic interoperability checks, not certification of every client featu
 - [Bobcat hardware preparation](docs/BOBCAT-300.md)
 - [Current project state and field validation](docs/PROJECT_STATE.md)
 - [Known gaps and development backlog](docs/KNOWN_GAPS.md)
+- [System Recovery protocol](docs/RECOVERY_PROTOCOL.md)
 - [Original Meshpoint project](https://github.com/KMX415/meshpoint)
 
 ### Meshradar Cloud Dashboard (upstream screenshot)
@@ -120,7 +134,7 @@ The optional SF mask excludes SF5 in this example. Apply with systemctl daemon-r
 journalctl -u meshpoint --since today --no-pager | grep -E 'RX (CRC_BAD |NO_CRC )?if=[0-7] '
 ```
 
-LongFast RX/TX is field-tested. Earlier private-sync extra-IF tests produced detections without valid decoding. Subsequent experimental dual-sync work demonstrated CRC_OK diagnostic frames on seven additional IF chains and passive public-sync LoRaWAN observations alongside ordinary active-profile Meshtastic reception. Full SF coverage, sensitivity and simultaneous overlapping-frame performance remain unvalidated. CRC failures do not identify a protocol. Native TX remains on the configured active profile; independent service-channel TX is not implemented. Observe local spectrum, power and duty-cycle requirements.
+LongFast RX/TX is field-tested. Earlier private-sync extra-IF tests produced detections without valid decoding. Subsequent experimental dual-sync work demonstrated CRC_OK diagnostic frames on seven additional IF chains and passive public-sync LoRaWAN observations alongside ordinary active-profile Meshtastic reception. Full SF coverage, sensitivity and simultaneous overlapping-frame performance remain unvalidated. CRC failures do not identify a protocol. Ordinary native Meshtastic TX remains on the active profile; opt-in Recovery TX uses an isolated public-sync selector on 868.300 MHz with separate airtime accounting. Passive LoRaWAN monitoring does not transmit LoRaWAN frames. Observe local spectrum, power and duty-cycle requirements.
 
 ### MQTT bridge and channel configuration
 

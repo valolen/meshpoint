@@ -42,6 +42,7 @@ class PipelineCoordinator:
 
         self._db = DatabaseManager(config.storage.database_path)
         self._crypto = CryptoService(config.meshtastic.default_key_b64)
+        self._recovery_identity = (None, None)
         self._router = PacketRouter(self._crypto)
         self._capture = CaptureCoordinator()
         relay_cfg = config.relay
@@ -412,7 +413,13 @@ class PipelineCoordinator:
         await self._packet_repo.insert(packet)
         self._notify_callbacks(packet)
 
+    def configure_recovery_identity(self, node_id, keypair) -> None:
+        self._recovery_identity = (node_id, keypair)
+
     async def _process_capture(self, raw: RawCapture) -> None:
+        from src.recovery_rx import inspect_recovery
+        if inspect_recovery(raw, self._config, *self._recovery_identity):
+            return
         # Public-sync concentrator frames must never enter mesh decoding,
         # node discovery, retransmission, MQTT, or MeshRadar callbacks.
         if raw.protocol_hint == Protocol.LORAWAN:

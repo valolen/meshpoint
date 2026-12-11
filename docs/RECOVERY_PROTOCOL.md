@@ -25,3 +25,6 @@ logging keys or private data. No transport-specific relay or duty handling yet.
 
 Offline PING/PONG only; STATUS and UPTIME reserved, not implemented.
 Run: venv/bin/python -m pytest -q tests/test_recovery_settings.py tests/test_recovery_protocol.py
+
+## Receive-only ingress checkpoint
+Reserved AXR1 frames from the native public-sync capture are intercepted before passive LoRaWAN storage, even if disabled or malformed. Diagnostic authentication is restricted to IF4, 868.300 MHz, SF7/BW125/CR4/5 and enabled LoRa preference. Uses the loaded local PKI and current manually configured trust. No response, replay admission, execution or transmit path is active. Debug-only observation is not a command acceptance or delivery guarantee. Public-sync TX selection and durable subband duty accounting still require implementation and verification.

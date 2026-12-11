@@ -718,6 +718,7 @@ def _bootstrap_pki(config: AppConfig, coord: PipelineCoordinator) -> None:
     try:
         keypair = KeypairStore(key_path).load_or_create()
         coord._crypto.set_keypair(keypair.private_key, keypair.public_key)
+        coord.configure_recovery_identity(our_node_id, keypair)
         logger.info("Meshtastic PKI keypair loaded from %s", key_path)
     except Exception:
         logger.exception("Failed to load Meshtastic PKI keypair")

@@ -36,8 +36,8 @@ async function load(){
             $("id-"+i).value=s.administrators[i]?.node_id||"";
             $("key-"+i).value=s.administrators[i]?.public_key||"";
         }
-        $("status").textContent=s.administrators.length+" / 3 administrators configured. "+(d.runtime_available?"LoRa PING ready.":d.runtime_reason||"Transport inactive.");
-        $("target").disabled=$("send").disabled=!d.runtime_available;
+        $("status").textContent=s.administrators.length+" / 3 administrators configured. "+(d.runtime_available?"LoRa PING / STATUS ready.":d.runtime_reason||"Transport inactive.");
+        $("target").disabled=$("command").disabled=$("send").disabled=!d.runtime_available;
         if (!$("target").value) $("target").value=s.administrators[0]?.node_id||"";
         $("fields").disabled=false;
     }catch(e){if(!current.signal.aborted){$("panel").hidden=false;$("status").textContent="Unable to load settings: "+e.message;}}
@@ -61,12 +61,18 @@ async function save(e){
     }catch(e){$("status").textContent="Save failed: "+e.message;}
     finally{busy=false;if(active)$("fields").disabled=false;}
 }
+function formatStatus(s){
+    const val=(v,unit="")=>v==null?"Unknown":v+unit;
+    const duration=v=>v==null?"Unknown":Math.floor(v/86400)+"d "+Math.floor(v%86400/3600)+"h "+Math.floor(v%3600/60)+"m";
+    return ["SYSTEM","Uptime: "+duration(s.uptime_seconds),"CPU avg since boot: "+val(s.cpu_average_percent,"%"),"CPU temp: "+val(s.cpu_temperature_c," °C"),"RAM: "+val(s.ram_used_mib)+" / "+val(s.ram_total_mib," MiB"),"Disk: "+val(s.disk_used_mib)+" / "+val(s.disk_total_mib," MiB"),"","SERVICES","Meshpoint: "+s.meshpoint,"MP runtime uptime: "+duration(s.meshpoint_uptime_seconds),"LoRa: "+s.radio,"MQTT: "+s.mqtt,"","NETWORK","Interface: "+val(s.interface),"IPv4: "+val(s.ipv4),"Internet: "+s.internet].join("\n");
+}
 async function ping(){
-    $("send").disabled=true;$("result").textContent="Sending PING…";
+    const command=$("command").value;
+    $("send").disabled=true;$("result").textContent="Sending "+command.toUpperCase()+"…";
     try{
-        const res=await fetch("/api/config/recovery/ping",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({node_id:$("target").value.trim()})});
+        const res=await fetch("/api/config/recovery/"+command,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({node_id:$("target").value.trim()})});
         const d=await res.json();if(!res.ok)throw Error(typeof d.detail==="string"?d.detail:"HTTP "+res.status);
-        $("result").textContent=d.response+" · LoRa · "+d.elapsed_ms+" ms";
+        $("result").textContent=d.response+" · LoRa · "+d.elapsed_ms+" ms"+(d.status?"\n\n"+formatStatus(d.status):"");
     }catch(e){$("result").textContent=e.message;}finally{if(active)await load();}
 }
 window.bindRecoverySettings=router=>{

@@ -97,3 +97,5 @@ OZM1 fresh iPhone pairing remains under hardware validation. Capture showed SMP 
 - Added regression test for nonblocking admission, sequential TX, stale-result suppression and shutdown. Tests and live OZM1 verification pending; do not mark resolved.
 
 - AXM2 (295) has the same reported BCM43430A1 build 0106 and kernel as OZM1. Old 91b33a0 worked after client reconnect; 993e72b initially failed following Meshpoint-only restart. Local rollback of ble.py alone did not help. Restoring current code and stopping Meshpoint, restarting bluetooth, then starting Meshpoint restored bidirectional messaging and traceroute. Manual Discoverable off followed by reconnect/traceroute succeeded. OZM1 TCP works; BLE disabled pending further validation, including SocialMesh unsuccessful. Permanent Discoverable removed; automated and live validation of this latest change pending. Restart-related GATT state remains an open issue; no automatic Bluetooth restart added.
+
+Recovery field checkpoint (2026-12-11): bidirectional IF4 PING/PONG 343/357 ms after matching Multi-SF preamble 16; STATUS added, field test pending. MQTT and independent recovery service remain pending.

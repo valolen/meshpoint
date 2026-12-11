@@ -1010,3 +1010,17 @@ async def recovery_ping(req: RecoveryPingRequest, claims: SessionClaims = Depend
             return await _recovery_runtime.ping(int(req.node_id.lstrip("!"), 16))
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/recovery/status")
+async def recovery_status(req: RecoveryPingRequest, claims: SessionClaims = Depends(require_admin),
+                          audit=Depends(get_audit_writer)):
+    from src.recovery_protocol import Command
+    if _recovery_runtime is None:
+        raise HTTPException(503, "Recovery runtime unavailable")
+    try:
+        with audit.timed_action(user=claims.subject, action="recovery.status",
+                                params={"node_id": req.node_id}):
+            return await _recovery_runtime.command(int(req.node_id.lstrip("!"), 16), Command.STATUS)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, str(exc)) from exc

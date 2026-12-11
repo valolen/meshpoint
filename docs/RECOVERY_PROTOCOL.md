@@ -34,3 +34,7 @@ A new patch_hal.sh TX-only selector is optional at runtime. It selects public pe
 
 ## Experimental live PING
 LoRa-only PING/PONG is wired through the native TX lock and public-sync selector. Default OFF plus explicit service environment MESHPOINT_RECOVERY_ERP_CONFIRMED=1 required after verifying actual antenna ERP, exclusive subband accounting and applicable local rules. Fixed 12 dBm is the lowest existing TX LUT entry (not a measured power guarantee); use RF0 TX, IF4 RX. Normal native EU_868 TX at 869.525 MHz required. No MQTT, STATUS, UPTIME or standalone recovery yet. Admin-only POST /api/config/recovery/ping and console; one pending PING, 15 s response timeout, no automatic retry. Physical TX remains unverified.
+
+## Field checkpoint 2026-12-11
+AXM2 and AXU1: 14 focused tests each; rebuilt HAL, normal Meshtastic traceroute passed. Initial AXM2 PING reached AXU1 and PONG transmitted but not received. Setting AXM2 Multi-SF RX preamble to 16 resolved bidirectional exchange: 343 ms AXM2→AXU1, 357 ms reverse. Recovery readiness now requires configured preamble 16. RF0 offsets unchanged.
+STATUS combines host uptime, runtime uptime, lifetime-average CPU, CPU/SoC temperature when exposed, RAM, database filesystem disk usage, concentrator started state, actual MQTT connected state, route-selected IPv4/interface. No external probe; Internet explicitly not tested. Missing measurements are unknown. Binary versioned STATUS response is 49+13+WIRE.size bytes. No arbitrary commands or restarts added.

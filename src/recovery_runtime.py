@@ -14,6 +14,9 @@ from src.recovery_protocol import Command, Kind, RecoveryCodec, RecoveryRejected
 from src.recovery_replay import RecoveryReplayLedger
 from src.recovery_rx import is_recovery_candidate
 from src.recovery_settings import RecoverySettings
+from src.recovery_status import collect_status
+from src.recovery_commands import accept_status_request, accept_status_response
+from src.recovery_protocol import decode_command
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +40,10 @@ def build_packet(frame):
 
 
 class RecoveryRuntime:
-    def __init__(self, config, identity, tx):
+    def __init__(self, config, identity, tx, mqtt_provider=lambda: None):
         self.config = config
+        self._process_started = time.monotonic()
+        self._mqtt_provider = mqtt_provider
         self.node_id, self.keypair = identity
         self.tx = tx
         self.wrapper = getattr(tx, "_wrapper", None)
@@ -71,6 +76,8 @@ class RecoveryRuntime:
                            and ch.get("frequency_hz") == 868300000
                            and ch.get("bandwidth_khz") == 125 for ch in channels)):
             return "Public-sync IF4 unavailable"
+        if snap.get("multisf_preamble") != 16:
+            return "Recovery requires Multi-SF RX preamble 16"
         mask = snap.get("multisf_mask")
         if mask is not None and not mask & 0x04:
             return "SF7 correlator disabled"
@@ -113,23 +120,28 @@ class RecoveryRuntime:
         return await asyncio.shield(task)
 
     async def ping(self, destination):
+        return await self.command(destination, Command.PING)
+
+    async def command(self, destination, command):
+        if command not in (Command.PING, Command.STATUS):
+            raise RecoveryRejected("Unsupported command")
         reason = self.readiness()
         if reason:
             raise RecoveryRejected(reason)
         if self._pending is not None:
-            raise RecoveryRejected("Recovery PING already pending")
+            raise RecoveryRejected("Recovery command already pending")
         codec = self._codec()
-        frame = codec.request(destination, Command.PING)
+        frame = codec.request(destination, command)
         future = asyncio.get_running_loop().create_future()
-        self._pending = (frame, future)
+        self._pending = (frame, future, command)
         start = time.monotonic()
         try:
             await self._send(frame)
             try:
-                await asyncio.wait_for(future, timeout=15)
+                result = await asyncio.wait_for(future, timeout=15)
             except asyncio.TimeoutError:
-                raise RecoveryRejected("No authenticated PONG received")
-            return {"response": "PONG", "transport": "lora", "elapsed_ms": round((time.monotonic()-start)*1000)}
+                raise RecoveryRejected("No authenticated " + ("PONG" if command == Command.PING else "STATUS") + " received")
+            return {"response": "PONG" if command == Command.PING else "STATUS", "status": result if command == Command.STATUS else None, "transport": "lora", "elapsed_ms": round((time.monotonic()-start)*1000)}
         finally:
             self._pending = None
 
@@ -149,17 +161,31 @@ class RecoveryRuntime:
             replay, _ = self._ledgers()
             if packet.kind == Kind.RESPONSE:
                 if self._pending:
-                    request, future = self._pending
+                    request, future, command = self._pending
                     if not future.done():
-                        accept_pong(codec, replay, request, raw.payload)
-                        future.set_result(True)
+                        if command == Command.PING:
+                            accept_pong(codec, replay, request, raw.payload)
+                            future.set_result(True)
+                        else:
+                            future.set_result(accept_status_response(codec, replay, request, raw.payload))
             elif packet.kind == Kind.REQUEST:
                 # A bounded responder; never queue unlimited authenticated requests.
                 if len(self._jobs) >= 2:
                     return True
-                response = accept_request(codec, replay, raw.payload)
+                command = decode_command(packet)
+                if command == Command.PING:
+                    response = accept_request(codec, replay, raw.payload)
+                elif command == Command.STATUS:
+                    def provider():
+                        mqtt = self._mqtt_provider()
+                        return collect_status(self.config.storage.database_path, self._process_started,
+                                              self.wrapper.channel_snapshot().get("started"),
+                                              mqtt.connected if mqtt is not None else None)
+                    response = await asyncio.to_thread(accept_status_request, codec, replay, raw.payload, provider)
+                else:
+                    return True
                 await self._send(response)
-                logger.info("Recovery IF4 PONG transmitted")
+                logger.info("Recovery IF4 %s response transmitted", command.name)
         except (ValueError, RuntimeError, OSError):
             pass
         except Exception:

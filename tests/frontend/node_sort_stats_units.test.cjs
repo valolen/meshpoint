@@ -135,3 +135,32 @@ test('shared display settings remove legacy local units and apply sidebar text',
     f.window.meshpointReadOnly = true;
     assert.equal(await units.savePrefs({distance:'metric'}), false);
 });
+
+
+test('local card stays first even without an echoed DB row and ignores remote filters', () => {
+    const f = fixture();
+    f.load('node_cards_sort.js');
+    f.load('node_cards.js');
+    const cards = vm.runInContext('Object.create(NodeCards.prototype)', f.context);
+    cards._localNodeId = '1234abcd';
+    cards._localConfig = {long_name:'Local'};
+    cards._device = {latitude:54, longitude:25};
+    cards._nodes = [{node_id:'remote', long_name:'Remote', latest_hops:1}];
+    cards._actions = {onViewOnMap() {}};
+    cards._container = {innerHTML:'', querySelectorAll:() => []};
+    cards._buildCard = n => n.node_id + ' ';
+    for (const sort of ['name','last_heard','signal','hops','packets']) {
+        cards._sortBy = sort;
+        cards._filter = 'relayed';
+        cards._searchQuery = 'remote';
+        cards._render();
+        assert.equal(cards._container.innerHTML, '1234abcd remote ');
+    }
+    cards._searchQuery = 'missing';
+    cards._render();
+    assert.equal(cards._container.innerHTML, '1234abcd ');
+    const actions = cards._buildActions(cards._localCard(), 'meshtastic');
+    assert.match(actions, /data-node-action="map"/);
+    assert.doesNotMatch(actions, /data-node-action="(message|trace)"/);
+    assert.equal(cards._nodes.length, 1);
+});

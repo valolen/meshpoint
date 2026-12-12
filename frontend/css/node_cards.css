@@ -350,3 +350,5 @@
 .nc-action:not(:disabled):hover { background: rgba(6, 182, 212, 0.13); }
 .nc-action:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .nc-action:disabled { opacity: 0.35; cursor: default; }
+
+.nc-actions--local { grid-template-columns: minmax(0, 1fr); }

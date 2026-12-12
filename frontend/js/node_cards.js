@@ -17,10 +17,13 @@ class NodeCards {
         this._actions = actions;
         this._nodes = [];
         this._localNodeId = '';
+        this._localConfig = null;
+        this._device = null;
         fetch('/api/config', {credentials: 'same-origin'})
             .then(r => r.ok ? r.json() : null)
             .then(d => {
-                this._localNodeId = String(d?.transmit?.node_id_hex || '').replace(/^!/, '').toLowerCase();
+                this._localConfig = d?.transmit || null;
+                this._localNodeId = String(this._localConfig?.node_id_hex || '').replace(/^!/, '').toLowerCase();
                 this._render();
             }).catch(() => {});
         this._searchQuery = '';
@@ -125,8 +128,9 @@ class NodeCards {
         btn.title = on ? 'Showing favorites only (click to clear)' : 'Show only favorited nodes';
     }
 
-    loadNodes(nodes) {
+    loadNodes(nodes, device) {
         this._nodes = nodes;
+        if (device) this._device = device;
         if (window.MeshpointRadioViewFilter) {
             MeshpointRadioViewFilter.noteNodes(nodes);
         }
@@ -167,8 +171,25 @@ class NodeCards {
         this._render();
     }
 
+    _localCard() {
+        if (!this._localNodeId) return null;
+        const existing = this._nodes.find(n => this._isLocal(n));
+        const device = this._device || {};
+        const config = this._localConfig || {};
+        const lat = device.latitude ?? existing?.latitude;
+        const lon = device.longitude ?? existing?.longitude;
+        return {
+            ...existing, node_id: this._localNodeId, protocol: 'meshtastic',
+            long_name: config.long_name || device.long_name || existing?.long_name,
+            short_name: config.short_name || device.short_name || existing?.short_name,
+            latitude: lat, longitude: lon, altitude: device.altitude ?? existing?.altitude,
+            has_position: lat != null && lon != null,
+        };
+    }
+
     _render() {
-        let working = this._nodes;
+        const local = this._localCard();
+        let working = this._nodes.filter(n => !this._isLocal(n));
         if (this._searchQuery) {
             working = working.filter(n => {
                 const name = (n.long_name || n.short_name || '').toLowerCase();
@@ -178,6 +199,7 @@ class NodeCards {
         }
         working = this._applyFilter(working);
         working = this._applySort(working);
+        if (local) working.unshift(local);
 
         if (working.length === 0) {
             this._container.innerHTML =
@@ -201,7 +223,7 @@ class NodeCards {
         this._container.querySelectorAll('[data-node-action]').forEach(btn => {
             btn.addEventListener('click', e => {
                 e.stopPropagation();
-                const node = this._nodes.find(n => n.node_id === btn.closest('.nc-card')?.dataset.nodeId);
+                const node = working.find(n => n.node_id === btn.closest('.nc-card')?.dataset.nodeId);
                 if (!node || btn.disabled) return;
                 switch (btn.dataset.nodeAction) {
                     case 'message': this._actions.onSendMessage?.(node); break;
@@ -213,7 +235,7 @@ class NodeCards {
         this._container.querySelectorAll('.nc-card').forEach(el => {
             el.addEventListener('click', () => {
                 const nodeId = el.dataset.nodeId;
-                const node = this._nodes.find(n => n.node_id === nodeId);
+                const node = working.find(n => n.node_id === nodeId);
                 if (node && this._onCardClick) this._onCardClick(node);
             });
         });
@@ -320,7 +342,7 @@ class NodeCards {
     }
 
     _isLocal(n) {
-        return !!this._localNodeId && String(n.node_id || '').replace(/^!/, '').toLowerCase() === this._localNodeId;
+        return !!this._localNodeId && (n.protocol || 'meshtastic') === 'meshtastic' && String(n.node_id || '').replace(/^!/, '').toLowerCase() === this._localNodeId;
     }
 
     _applyFilter(nodes) {
@@ -357,7 +379,7 @@ class NodeCards {
         const proto = n.protocol || 'meshtastic';
         const protoBadge = proto === 'meshcore' ? 'MC' : 'MT';
         const heardAt = n.last_heard || n.last_seen;
-        const online = this._isOnline(heardAt);
+        const online = this._isLocal(n) || this._isOnline(heardAt);
         const onlineDot = online
             ? '<span class="nc-online nc-online--on" title="Heard within 2 hours"></span>'
             : '<span class="nc-online nc-online--off" title="Not heard within 2 hours"></span>';
@@ -398,6 +420,10 @@ class NodeCards {
         const svg = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
         const button = (action, label, title, icon, enabled) =>
             '<button type="button" class="nc-action" data-node-action="' + action + '" title="' + title + '" aria-label="' + title + '"' + (enabled ? '' : ' disabled') + '>' + icon + '<span>' + label + '</span></button>';
+        if (local) {
+            return '<div class="nc-actions nc-actions--local">' +
+                button('map', 'Map', n.has_position ? 'View on map' : 'No position available', svg('<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'), !!this._actions.onViewOnMap && !!n.has_position) + '</div>';
+        }
         return '<div class="nc-actions">' +
             button('message', 'Msg', 'Send message', svg('<path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/><path d="M9 11h7"/>'), !!this._actions.onSendMessage && !local) +
             button('map', 'Map', n.has_position ? 'View on map' : 'No position available', svg('<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'), !!this._actions.onViewOnMap && !!n.has_position) +

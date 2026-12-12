@@ -372,7 +372,7 @@ async function _loadInitial(nodeMap, nodeList, packetFeed) {
 
         const nodes = nodesData.nodes || nodesData || [];
         nodeMap.loadNodes(nodes, device);
-        nodeList.loadNodes(nodes);
+        nodeList.loadNodes(nodes, device);
         packetFeed.loadNodes(nodes);
 
         const packets = packetsData.packets || packetsData || [];
@@ -398,7 +398,7 @@ async function _refreshData(nodeMap, nodeList, packetFeed) {
         const nodes = data.nodes || data || [];
         const device = deviceRes.ok ? await deviceRes.json() : undefined;
         nodeMap.loadNodes(nodes, device);
-        nodeList.loadNodes(nodes);
+        nodeList.loadNodes(nodes, device);
         packetFeed.loadNodes(nodes);
     } catch (e) {
         console.error('Refresh failed:', e);

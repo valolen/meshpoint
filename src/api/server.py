@@ -710,6 +710,7 @@ def _bootstrap_pki(config: AppConfig, coord: PipelineCoordinator) -> None:
     coord._crypto.set_node_db_path(config.storage.database_path)
     our_node_id = _resolve_mesh_node_id(config)
     if our_node_id is not None:
+        coord.configure_local_meshtastic_id(our_node_id)
         coord._router.meshtastic_decoder.configure_identity(our_node_id)
         logger.info(
             "Meshtastic PKI identity configured: 0x%08x", our_node_id
@@ -824,6 +825,7 @@ def _setup_inbound_responder(
 
     our_node_id = tx_service.source_node_id
     our_node_hex = f"{our_node_id:08x}"
+    coord.configure_local_meshtastic_id(our_node_id)
     coord._router.meshtastic_decoder.configure_identity(our_node_id)
     coord.relay_manager.set_local_node_id(our_node_hex)
     device_fn, local_fn = _telemetry_metrics_providers(

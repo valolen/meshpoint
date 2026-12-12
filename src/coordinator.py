@@ -42,6 +42,7 @@ class PipelineCoordinator:
 
         self._db = DatabaseManager(config.storage.database_path)
         self._crypto = CryptoService(config.meshtastic.default_key_b64)
+        self._local_meshtastic_id: int | None = None
         self._recovery_identity = (None, None)
         self.recovery_runtime = None
         self._router = PacketRouter(self._crypto)
@@ -414,6 +415,20 @@ class PipelineCoordinator:
         await self._packet_repo.insert(packet)
         self._notify_callbacks(packet)
 
+    def configure_local_meshtastic_id(self, node_id: int) -> None:
+        if not 0 < node_id < 0xffffffff:
+            raise ValueError("Invalid local Meshtastic node ID")
+        self._local_meshtastic_id = node_id
+
+    def _is_own_meshtastic_packet(self, packet: Packet) -> bool:
+        local_id = getattr(self, "_local_meshtastic_id", None)
+        if local_id is None or packet.protocol != Protocol.MESHTASTIC:
+            return False
+        try:
+            return int(packet.source_id.lower().removeprefix("!"), 16) == local_id
+        except (ValueError, TypeError, AttributeError):
+            return False
+
     def configure_recovery_identity(self, node_id, keypair) -> None:
         self._recovery_identity = (node_id, keypair)
 
@@ -451,6 +466,12 @@ class PipelineCoordinator:
             return
 
         packet.capture_source = raw.capture_source
+
+        # A neighbour may rebroadcast our own frame. Keep it out of the
+        # remote roster, telemetry, callbacks and further uplink/relay.
+        if self._is_own_meshtastic_packet(packet):
+            logger.debug("Dropped own Meshtastic echo id=%s", packet.packet_id)
+            return
 
         # Match the firmware's Ignore MQTT before active mesh processing.
         # The decoder exposes the on-air via_mqtt header bit.
@@ -493,6 +514,8 @@ class PipelineCoordinator:
             logger.exception("Failed to store packet %s", packet.packet_id)
 
     async def _update_node(self, packet: Packet) -> None:
+        if self._is_own_meshtastic_packet(packet):
+            return
         decoder = (
             self._router.meshtastic_decoder
             if packet.protocol == Protocol.MESHTASTIC

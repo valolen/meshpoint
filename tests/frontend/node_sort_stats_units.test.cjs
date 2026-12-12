@@ -164,3 +164,21 @@ test('local card stays first even without an echoed DB row and ignores remote fi
     assert.doesNotMatch(actions, /data-node-action="(message|trace)"/);
     assert.equal(cards._nodes.length, 1);
 });
+
+
+test('local drawer exposes only Map and no self-directed requests', () => {
+    const f = fixture();
+    f.context.document.createElement = () => ({
+        children: [], classList: {add() {}},
+        appendChild(el) { this.children.push(el); },
+        addEventListener() {}, setAttribute() {},
+    });
+    f.load('node_drawer.js');
+    const drawer = vm.runInContext('new NodeDrawer("drawer", {isLocal: n => n.node_id === "1234abcd", onTraceroute() {}})', f.context);
+    const local = drawer._buildActions({node_id:'1234abcd', has_position:true});
+    assert.deepEqual(Array.from(local.children, b => b.children[0].textContent), ['Map']);
+    assert.equal(drawer._buildActions({node_id:'1234abcd', has_position:false}).children.length, 0);
+    const remote = drawer._buildActions({node_id:'1234abce', has_position:true});
+    assert.deepEqual(Array.from(remote.children.filter(b => b.children.length), b => b.children[0].textContent),
+        ['Message','Map','Traceroute','NodeInfo','Position']);
+});

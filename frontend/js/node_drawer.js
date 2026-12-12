@@ -6,6 +6,7 @@ class NodeDrawer {
     constructor(drawerId, options = {}) {
         this._drawer = document.getElementById(drawerId);
         this._onSendMessage = options.onSendMessage || null;
+        this._isLocal = options.isLocal || (() => false);
         this._onTraceroute = options.onTraceroute || null;
         this._traceOptions = options.traceOptions || (() => ({}));
         this._onViewOnMap = options.onViewOnMap || null;
@@ -112,10 +113,10 @@ class NodeDrawer {
         if (!body) return;
 
         body.innerHTML = '';
-        body.appendChild(this._buildActions(n));
+        if (!this._isLocal(n) || n.has_position) body.appendChild(this._buildActions(n));
         body.appendChild(this._buildMetricsChartSection(n));
         body.appendChild(this._buildInfoSection(n));
-        body.appendChild(this._buildSignalSection(n));
+        if (!this._isLocal(n)) body.appendChild(this._buildSignalSection(n));
         if ((n.protocol || 'meshtastic') === 'meshtastic') body.appendChild(this._buildTracerouteHistory(n));
         body.appendChild(this._buildDeviceMetrics(n));
         body.appendChild(this._buildEnvironmentMetrics(n));
@@ -140,6 +141,22 @@ class NodeDrawer {
             span.textContent = label;
             btn.appendChild(span);
         };
+
+        if (this._isLocal(n)) {
+            div.classList.add('nd-actions--single');
+            if (n.has_position) {
+                const mapBtn = document.createElement('button');
+                mapBtn.className = 'nd-action-btn';
+                setLabel(mapBtn, 'map', 'Map');
+                mapBtn.title = 'View on Map';
+                mapBtn.addEventListener('click', () => {
+                    this._onViewOnMap?.(n);
+                    this.close();
+                });
+                div.appendChild(mapBtn);
+            }
+            return div;
+        }
 
         const msgBtn = document.createElement('button');
         msgBtn.className = 'nd-action-btn nd-action-btn--primary';

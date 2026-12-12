@@ -168,6 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const packetFeed = new SimplePacketFeed('packet-tbody');
 
     const nodeDrawer = new NodeDrawer('node-drawer', {
+        isLocal: node => nodeCards._isLocal(node),
         onSendMessage: (node) => _openMessagingForNode(node),
         onTraceroute: (node) => { if (!nodeCards._isLocal(node)) nodeCards._runTraceroute(node.node_id); },
         traceOptions: () => {

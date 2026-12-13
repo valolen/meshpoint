@@ -348,9 +348,6 @@ class NodeMap {
         row('Altitude', num(n.altitude,0,' m'));
         const lat = num(n.latitude,4,''), lon = num(n.longitude,4,'');
         if (lat != null && lon != null) row('Position', lat + ', ' + lon);
-        const footer = add(root,'button','anp-open','Open node details ›');
-        footer.type = 'button';
-        footer.addEventListener('click', open);
         return root;
     }
 

@@ -12,7 +12,7 @@
 .nc-controls {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem;
     padding: 0.45rem 0.6rem;
     border-bottom: 1px solid rgba(35, 48, 73, 0.5);
     background: rgba(15, 23, 42, 0.4);
@@ -28,21 +28,13 @@
     padding: 0.2rem 0.4rem;
     cursor: pointer;
     line-height: 1.2;
+    min-width: 0;
+    flex: 1 1 80px;
 }
 
 .nc-controls__sort:focus {
     outline: 1px solid var(--accent-cyan);
     outline-offset: 1px;
-}
-
-.nc-controls__filters {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex: 0 0 100%;
-    min-width: 0;
-    gap: 0.4rem;
-    flex-wrap: wrap;
 }
 
 .nc-controls__filter {
@@ -87,6 +79,21 @@
     background: rgba(245, 158, 11, 0.18);
     color: var(--accent-amber, #f59e0b);
     border-color: var(--accent-amber, #f59e0b);
+}
+
+.nc-pill--online {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.15rem 0.4rem;
+    flex-shrink: 0;
+}
+
+.nc-pill--online svg { display: block; }
+
+.nc-controls__filter .nc-pill {
+    padding-inline: 0.35rem;
+    white-space: nowrap;
 }
 
 .nc-pill:focus-visible {

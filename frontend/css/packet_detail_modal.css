@@ -159,3 +159,20 @@
         gap: 0.35rem;
     }
 }
+
+/* Keep export controls visible while the detail body scrolls. */
+.pdm-modal__footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    border-top: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+}
+.pdm-export-status {
+    margin-right: auto;
+    font-size: 0.72rem;
+    color: var(--text-secondary, #8b9aab);
+}

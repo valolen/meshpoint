@@ -58,6 +58,7 @@ class PacketDetailModal {
         }
         body.appendChild(this._buildLayer('Capture', this._captureRows(packet)));
 
+        modal.appendChild(this._buildExportFooter(packet, opts));
         modal.querySelector('.pdm-modal__close').addEventListener('click', () => this.close());
         overlay.addEventListener('click', () => this.close());
         overlay.appendChild(modal);
@@ -66,6 +67,106 @@ class PacketDetailModal {
 
         document.addEventListener('keydown', this._onKeyDown);
         modal.querySelector('.pdm-modal__close').focus();
+    }
+
+    _exportJson(packet, opts = {}) {
+        const labels = {};
+        if (packet.protocol !== 'lorawan') {
+            if (packet.source_id && opts.formatNodeId) labels.source = opts.formatNodeId(packet.source_id);
+            if (packet.destination_id && opts.formatNodeId) labels.destination = opts.formatNodeId(packet.destination_id);
+            if (packet.relay_node && packet.protocol !== 'meshcore' && opts.formatRelay) {
+                labels.relay_inferred = opts.formatRelay(packet.relay_node);
+            }
+        }
+        // Keep the original received object unchanged. Labels are display-time
+        // annotations, not additional fields received over the air.
+        return JSON.stringify({
+            schema: 'axon.packet-export.v1',
+            packet,
+            display_labels: labels,
+        }, null, 2);
+    }
+
+    _exportFilename(packet) {
+        const safe = (value, fallback) => String(value || fallback)
+            .replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+        const protocol = safe(packet.protocol, 'packet');
+        const id = safe(packet.packet_id || packet.id, 'unknown');
+        return protocol + '_' + id + '.json';
+    }
+
+    async _copyJson(json) {
+        // Clipboard API normally requires HTTPS. Local Bobcat HTTP dashboards
+        // need the selection-based fallback.
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(json);
+                return;
+            }
+        } catch (_e) { /* try legacy clipboard below */ }
+        const field = document.createElement('textarea');
+        field.value = json;
+        field.readOnly = true;
+        field.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none';
+        const focused = document.activeElement;
+        document.body.appendChild(field);
+        try {
+            field.focus();
+            field.select();
+            if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+        } finally {
+            field.remove();
+            focused?.focus();
+        }
+    }
+
+    _saveJson(json, filename) {
+        const url = URL.createObjectURL(new Blob([json], {type:'application/json;charset=utf-8'}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        try { link.click(); }
+        finally {
+            link.remove();
+            // Safari needs the object URL to survive the click.
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+    }
+
+    _buildExportFooter(packet, opts) {
+        const footer = document.createElement('footer');
+        footer.className = 'pdm-modal__footer';
+        const status = document.createElement('span');
+        status.className = 'pdm-export-status';
+        status.setAttribute('role', 'status');
+        footer.appendChild(status);
+        const button = (label, action) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'terminal-button terminal-button--ghost';
+            btn.textContent = label;
+            btn.addEventListener('click', async () => {
+                status.textContent = '';
+                try {
+                    const json = this._exportJson(packet, opts);
+                    await action(json);
+                } catch (_e) {
+                    status.textContent = 'Export failed. Try Save JSON.';
+                }
+            });
+            footer.appendChild(btn);
+        };
+        button('Copy JSON', async json => {
+            await this._copyJson(json);
+            status.textContent = 'Copied';
+        });
+        button('Save JSON', json => {
+            this._saveJson(json, this._exportFilename(packet));
+            status.textContent = 'Download requested';
+        });
+        footer.title = 'Export includes available packet contents, including decrypted payloads. Share with care.';
+        return footer;
     }
 
     close(opts = {}) {

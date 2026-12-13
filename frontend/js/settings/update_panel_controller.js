@@ -171,8 +171,14 @@ class UpdatePanelController {
     _syncApplyCue() {
         if (!this.applyBtn) return;
         const behind = this._installStatus && this._installStatus.commits_behind;
-        const ready = Number(this._installStatus?.software_commits_behind ?? behind) > 0;
+        const channel = this._currentChannel();
+        const ready = Boolean(channel && this._installStatus?.checked_at
+            && !this._installStatus?.sync_error
+            && this._installStatus.compare_branch === this._compareBranchForChannel(channel)
+            && Number(this._installStatus?.software_commits_behind ?? behind) > 0);
         this.applyBtn.classList.toggle('update-apply--ready', ready);
+        this.applyBtn.classList.toggle('terminal-button--primary', ready);
+        this.applyBtn.classList.toggle('terminal-button--ghost', !ready);
     }
 
     _renderVersionCards(status) {
@@ -343,7 +349,8 @@ class UpdatePanelController {
             || this._installStatus?.compare_branch !== this._compareBranchForChannel(channel)) {
             this._renderSyncHint(null);
             if (this.applyBtn) {
-                this.applyBtn.classList.remove('update-apply--ready');
+                this.applyBtn.classList.remove('update-apply--ready', 'terminal-button--primary');
+                this.applyBtn.classList.add('terminal-button--ghost');
             }
         }
         this._loadReleaseNotes(channel);

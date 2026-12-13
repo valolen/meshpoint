@@ -8,6 +8,7 @@ class SimplePacketFeed {
         this._maxRows = maxRows || 200;
         this._count = 0;
         this._packets = [];
+        this._seenLoRaWAN = new Set();
         this._nodeByLastByte = new Map();
         this._onFocus = null;
         this._nodes = [];
@@ -58,8 +59,29 @@ class SimplePacketFeed {
         }
     }
 
+    addLoRaWANFrame(frame) {
+        if (!frame || !Number.isSafeInteger(frame.id) || frame.id < 1) return;
+        if (this._seenLoRaWAN.has(frame.id)) return;
+        this._seenLoRaWAN.add(frame.id);
+        if (this._seenLoRaWAN.size > 2000) this._seenLoRaWAN.delete(this._seenLoRaWAN.values().next().value);
+        const header = frame.header || {};
+        const address = header.dev_eui ? 'lw:DevEUI:' + header.dev_eui : header.dev_addr ? 'lw:DevAddr:' + header.dev_addr : null;
+        const down = String(frame.frame_type).endsWith('_down');
+        this.addPacket({ ...frame, protocol: 'lorawan', packet_type: frame.frame_type || 'unknown',
+            packet_id: 'lw:' + frame.id, source_id: down ? null : address,
+            destination_id: down ? address : null, capture_source: 'concentrator',
+            decoded_payload: header, decrypted: false });
+    }
+
+    _packetTime(p) {
+        const value = p.rx_time ? Number(p.rx_time) * 1000 : Date.parse(p.timestamp || '');
+        return Number.isFinite(value) ? value : 0;
+    }
+
     addPacket(packet) {
         this._packets.unshift(packet);
+        // History snapshots and live events can overlap or arrive out of order.
+        this._packets.sort((a, b) => this._packetTime(b) - this._packetTime(a));
         if (this._packets.length > this._maxRows) {
             this._packets.length = this._maxRows;
         }
@@ -84,7 +106,7 @@ class SimplePacketFeed {
             this._tbody.appendChild(this._buildRow(packet));
         }
         const countEl = document.getElementById('packet-count');
-        if (countEl) countEl.textContent = (this._sourceIds.size || this._columnFilters.size) ? `${visible.length}/${this._packets.length}` : this._count;
+        if (countEl) countEl.textContent = (key !== 'all' || this._sourceIds.size || this._columnFilters.size) ? `${visible.length}/${this._packets.length}` : this._count;
     }
 
 
@@ -201,6 +223,7 @@ class SimplePacketFeed {
     _matchesSource(packet) {
         if (!this._sourceIds.size) return true;
         const sender = this._sourceIds.has(this._normalizeId(packet.source_id));
+        if (packet.protocol === 'lorawan') return this._sourceMode !== 'relay' && sender;
         const relay = Number(packet.relay_node || 0);
         const relayed = relay > 0 && [...this._sourceIds].some(id =>
             /^[0-9a-f]{8}$/.test(id) && parseInt(id.slice(-2), 16) === relay);
@@ -262,7 +285,7 @@ class SimplePacketFeed {
                     if (cb.checked) this._sourceIds.add(id); else this._sourceIds.delete(id);
                     apply();
                 });
-                label.append(cb,document.createTextNode((name ? name+' — ' : '')+'!'+id));
+                label.append(cb,document.createTextNode((name ? name+' — ' : '')+(id.startsWith('lw:') ? this._shortId(id) : '!'+id)));
                 list.append(label);
             }
             if (!list.childElementCount) list.textContent = 'No matching nodes';
@@ -325,7 +348,7 @@ class SimplePacketFeed {
             ? `${packet.hop_start - packet.hop_limit}/${packet.hop_start}`
             : '--';
         const freqMhz = sig.frequency_mhz || packet.frequency_mhz;
-        const freq = freqMhz ? `${Number(freqMhz).toFixed(1)}` : '--';
+        const freq = freqMhz ? Number(freqMhz).toFixed(protocol === 'lorawan' ? 3 : 1) : '--';
         const sfVal = sig.spreading_factor || packet.spreading_factor;
         const sf = sfVal ? `SF${sfVal}` : '--';
         return `
@@ -361,7 +384,7 @@ class SimplePacketFeed {
     _openDetail(tr, packet) {
         if (!window.PacketDetailModal) return;
 
-        if (this._onFocus) this._onFocus(packet.source_id);
+        if (this._onFocus) this._onFocus(packet.protocol === 'lorawan' ? null : packet.source_id);
 
         window.PacketDetailModal.show(packet, {
             formatNodeId: (id) => this._shortId(id),
@@ -373,6 +396,13 @@ class SimplePacketFeed {
     }
 
     _summarize(packet) {
+        if (packet.protocol === 'lorawan') {
+            const h = packet.header || {};
+            return [h.fcnt16 != null ? 'FCnt16=' + h.fcnt16 : '',
+                h.fport != null ? 'FPort=' + h.fport : '',
+                packet.if_chain != null ? 'IF' + packet.if_chain : '',
+                packet.size != null ? packet.size + ' B' : ''].filter(Boolean).join(' · ') || '--';
+        }
         const p = packet.decoded_payload;
         if (!p) return '--';
 
@@ -443,6 +473,10 @@ class SimplePacketFeed {
 
     _shortId(id) {
         if (!id) return '--';
+        if (id.startsWith('lw:')) {
+            const [, kind, value] = id.split(':');
+            return this._esc((kind.toLowerCase() === 'deveui' ? 'DevEUI' : 'DevAddr') + ':' + value.toUpperCase());
+        }
         if (id === 'ffffffff' || id === 'ffff') return 'BCAST';
         return id.length > 6 ? `!${id.slice(-4)}` : id;
     }

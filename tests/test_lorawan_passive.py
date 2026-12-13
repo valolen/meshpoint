@@ -38,3 +38,30 @@ def test_rejoin_request():
     h = decode_header(bytes.fromhex("c0 00 010203 0807060504030201 0100 00000000"))
     assert h["dev_eui"] == "0102030405060708"
     assert h["rejoin_type"] == 0
+
+
+def test_store_frame_returns_local_dashboard_record():
+    import asyncio
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from src.storage.database import DatabaseManager
+    from src.decode.lorawan import store_frame
+
+    async def run():
+        db = DatabaseManager(":memory:")
+        await db.connect()
+        try:
+            raw = SimpleNamespace(payload=bytes.fromhex("40 78563412 00 3412 01 aabb 00000000"),
+                timestamp=datetime.now(timezone.utc), if_chain=4,
+                signal=SimpleNamespace(frequency_mhz=868.3, spreading_factor=12,
+                    bandwidth_khz=125, coding_rate="4/5", rssi=-100, snr=-5))
+            frame = await store_frame(db, raw)
+            assert frame["id"] == 1 and frame["header"]["dev_addr"] == "12345678"
+            assert frame["header"]["mic_verified"] is False
+            assert frame["raw_hex"] == raw.payload.hex().upper()
+            assert (await db.fetch_one("SELECT COUNT(*) AS n FROM lorawan_frames"))["n"] == 1
+            assert (await db.fetch_one("SELECT COUNT(*) AS n FROM packets"))["n"] == 0
+            assert (await db.fetch_one("SELECT COUNT(*) AS n FROM nodes"))["n"] == 0
+        finally:
+            await db.disconnect()
+    asyncio.run(run())

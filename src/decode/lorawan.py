@@ -62,10 +62,10 @@ def decode_header(payload: bytes) -> dict:
     return info
 
 
-async def store_frame(db, raw) -> None:
+async def store_frame(db, raw) -> dict:
     header = decode_header(raw.payload)
     signal = raw.signal
-    await db.execute(
+    cursor = await db.execute(
         """INSERT INTO lorawan_frames
            (timestamp, if_chain, frequency_mhz, spreading_factor, bandwidth_khz,
             coding_rate, rssi, snr, frame_type, header_json, payload)
@@ -79,6 +79,12 @@ async def store_frame(db, raw) -> None:
     logger.info("PASSIVE LORAWAN if=%s freq=%.4f SF%s type=%s size=%d",
                 raw.if_chain, signal.frequency_mhz, signal.spreading_factor,
                 header["frame_type"], len(raw.payload))
+    return dict(id=cursor.lastrowid, timestamp=raw.timestamp.isoformat(),
+                if_chain=raw.if_chain, frequency_mhz=signal.frequency_mhz,
+                spreading_factor=signal.spreading_factor, bandwidth_khz=signal.bandwidth_khz,
+                coding_rate=signal.coding_rate, rssi=signal.rssi, snr=signal.snr,
+                frame_type=header["frame_type"], header=header,
+                raw_hex=raw.payload.hex().upper(), size=len(raw.payload))
 
 
 async def prune_frames(db) -> None:

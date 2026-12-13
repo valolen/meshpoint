@@ -69,6 +69,7 @@ class PipelineCoordinator:
 
         self._last_node_update: dict[str, Any] = {}
         self._on_packet_callbacks: list[Callable[[Packet], None]] = []
+        self._on_lorawan_callbacks: list[Callable[[dict], None]] = []
         self._on_location_callbacks: list[
             Callable[[Optional[float], Optional[float], Optional[float]], None]
         ] = []
@@ -127,6 +128,10 @@ class PipelineCoordinator:
     def on_packet(self, callback: Callable[[Packet], None]) -> None:
         """Register a callback invoked for each decoded packet."""
         self._on_packet_callbacks.append(callback)
+
+    def on_lorawan_frame(self, callback: Callable[[dict], None]) -> None:
+        """Local dashboard only; never use mesh packet callbacks."""
+        self._on_lorawan_callbacks.append(callback)
 
     def on_location_update(
         self,
@@ -443,7 +448,12 @@ class PipelineCoordinator:
         if raw.protocol_hint == Protocol.LORAWAN:
             from src.decode.lorawan import store_frame
             try:
-                await store_frame(self._db, raw)
+                frame = await store_frame(self._db, raw)
+                for callback in self._on_lorawan_callbacks:
+                    try:
+                        callback(frame)
+                    except Exception:
+                        logger.exception("Local LoRaWAN dashboard callback failed")
             except Exception:
                 logger.exception("Passive LoRaWAN capture storage failed")
             return

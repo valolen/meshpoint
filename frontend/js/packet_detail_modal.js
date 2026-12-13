@@ -47,11 +47,15 @@ class PacketDetailModal {
 
         const body = modal.querySelector('.pdm-modal__body');
         body.appendChild(this._buildLayer('RF', this._rfRows(packet)));
+        if (packet.protocol === 'lorawan') {
+            body.appendChild(this._buildLayer('LoRaWAN', this._lorawanRows(packet)));
+        } else {
         body.appendChild(this._buildLayer('Mesh', this._meshRows(packet, opts.formatNodeId)));
         if (packet.packet_type === 'traceroute' && packet.decrypted && packet.decoded_payload) {
             body.appendChild(this._buildLayer('Route', this._traceRows(packet, opts)));
         }
         body.appendChild(this._buildLayer('Payload', this._payloadRows(packet)));
+        }
         body.appendChild(this._buildLayer('Capture', this._captureRows(packet)));
 
         modal.querySelector('.pdm-modal__close').addEventListener('click', () => this.close());
@@ -337,6 +341,21 @@ class PacketDetailModal {
             rows.push({ key: 'Content', val: 'n/a' });
         }
 
+        return rows;
+    }
+
+    _lorawanRows(packet) {
+        const h = packet.header || {};
+        const rows = [{key: 'Frame type', val: packet.packet_type},
+            {key: 'MIC verification', val: 'Not verified'},
+            {key: 'IF chain', val: String(packet.if_chain ?? 'n/a')},
+            {key: 'Size', val: String(packet.size ?? 'n/a') + ' bytes'}];
+        for (const [key, label] of [['dev_addr','DevAddr'], ['dev_eui','DevEUI'], ['join_eui','JoinEUI'],
+            ['dev_nonce','DevNonce'], ['fcnt16','FCnt16'], ['fport','FPort'], ['fopts_len','FOpts length'],
+            ['rejoin_type','Rejoin type'], ['encrypted_payload_size','Encrypted payload bytes']]) {
+            if (h[key] != null) rows.push({key:label, val:String(h[key])});
+        }
+        rows.push({key:'Raw PHY HEX', expandable:true, full: String(packet.raw_hex || ''), previewLen:96});
         return rows;
     }
 

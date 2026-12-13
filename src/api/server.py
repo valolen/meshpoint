@@ -172,6 +172,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         )
         pipeline = _build_pipeline(config)
         pipeline.on_packet(_on_packet_received)
+        pipeline.on_lorawan_frame(_on_lorawan_received)
         pipeline.on_packet(lambda pkt: print_packet(pkt))
         pipeline.on_packet(public_radar_routes.public_radar_packet_callback)
 
@@ -1932,6 +1933,15 @@ def _read_busted_html(path: Path) -> str:
     from src.api.html_assets import bust_asset_urls
 
     return bust_asset_urls(path.read_text(encoding="utf-8"))
+
+
+def _on_lorawan_received(frame: dict) -> None:
+    # Separate local-only WebSocket event; no node, relay or cloud consumers.
+    import asyncio
+    try:
+        asyncio.get_running_loop().create_task(ws_manager.broadcast("lorawan_frame", frame))
+    except RuntimeError:
+        pass
 
 
 def _on_packet_received(packet: Packet) -> None:

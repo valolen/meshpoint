@@ -15,6 +15,7 @@ class ModemPresetLabel {
         { key: 'ls', chip: 'LS', name: 'LongSlow', sf: 12, bw: 125, tone: 'long' },
         { key: 'vl', chip: 'VL', name: 'VeryLongSlow', sf: 12, bw: 62, tone: 'vlong' },
         { key: 'mc', chip: 'MC', name: 'MeshCore', sf: null, bw: null, tone: 'mc' },
+        { key: 'lw', chip: 'LW', name: 'LoRaWAN', sf: null, bw: null, tone: 'mc' },
     ]);
 
     static _BY_KEY = Object.freeze(Object.fromEntries(
@@ -50,6 +51,7 @@ class ModemPresetLabel {
     }
 
     static fromProtocolAndModem(protocol, spreadingFactor, bandwidthKhz) {
+        if (protocol === 'lorawan') return ModemPresetLabel._BY_KEY.lw;
         if ((protocol || 'meshtastic') === 'meshcore') {
             return ModemPresetLabel._BY_KEY.mc;
         }

@@ -43,6 +43,8 @@ class MeshpointRadioViewFilter {
     }
 
     static matchesNode(node, filterKey) {
+        // LoRaWAN is a packet-only view, not a mesh node network.
+        if ((filterKey || this.current()) === 'lw') return true;
         return MeshpointRadioViewFilter.matchesPreset(
             ModemPresetLabel.fromNode(node),
             filterKey || MeshpointRadioViewFilter.current(),

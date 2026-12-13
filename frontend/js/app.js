@@ -222,6 +222,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Establish connection/status immediately. Hydrate the initial snapshot
     // before subscribing the packet widgets so it cannot overwrite live data.
+    window.concentratorWS.on('lorawan_frame', frame => packetFeed.addLoRaWANFrame(frame));
+    window.concentratorWS.on('connected', () => _loadLoRaWANFeed(packetFeed));
     window.concentratorWS.connect();
     await Promise.all([window.MeshpointNodeFavorites?.refresh(), window.MeshpointDisplayUnits?.refresh()]);
     await _loadInitial(nodeMap, nodeCards, packetFeed);
@@ -357,6 +359,15 @@ function _openMessagingForNode(node) {
             });
         }
     }, 100);
+}
+
+async function _loadLoRaWANFeed(packetFeed) {
+    try {
+        const response = await fetch('/api/lorawan/frames?limit=50');
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const frame of (data.frames || []).slice().reverse()) packetFeed.addLoRaWANFrame(frame);
+    } catch (e) { console.debug('LoRaWAN feed snapshot unavailable', e); }
 }
 
 async function _loadInitial(nodeMap, nodeList, packetFeed) {

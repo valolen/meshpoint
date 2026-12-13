@@ -209,7 +209,7 @@ class NodeMap {
 
         if (device && device.latitude && device.longitude) {
             this._addDeviceMarker(device);
-            this._addMapName(this._deviceNames, [device.latitude, device.longitude], device.device_name || 'Meshpoint', '#00e5a0');
+            this._addMapName(this._deviceNames, [device.latitude, device.longitude], device.device_name || 'Meshpoint', '#00e5a0', this._deviceMarker);
             bounds.push([device.latitude, device.longitude]);
         }
 
@@ -286,11 +286,16 @@ class NodeMap {
         }
     }
 
-    _addMapName(layer, position, name, color) {
+    _addMapName(layer, position, name, color, targetMarker) {
         const label = L.marker(position, {
-            interactive:false, keyboard:false,
+            interactive: true, keyboard: false, bubblingMouseEvents: false,
             icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-12,9],
-                html:'<span style="display:inline-block;white-space:nowrap;background:#111b2b;border:1px solid #30445b;border-radius:3px;padding:2px 5px;font:11px monospace;color:'+color+'">'+this._esc(name)+'</span>'})
+                html:'<span style="display:inline-block;white-space:nowrap;background:#111b2b;border:1px solid #30445b;border-radius:3px;padding:2px 5px;font:11px monospace;cursor:pointer;color:'+color+'">'+this._esc(name)+'</span>'})
+        });
+        // Use the original marker's popup, not a second copy attached to the label.
+        label.on('click', event => {
+            if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
+            if (targetMarker && this._map.hasLayer(targetMarker)) targetMarker.openPopup();
         });
         layer.addLayer(label);
     }
@@ -380,7 +385,7 @@ class NodeMap {
 
         this._markerGroup.addLayer(marker);
         this._markers[n.node_id] = marker;
-        this._addMapName(this._nodeNames, [n.latitude,n.longitude], name, color);
+        this._addMapName(this._nodeNames, [n.latitude,n.longitude], name, color, marker);
     }
 
     _formatRelativeTime(timestamp) {

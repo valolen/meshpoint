@@ -268,6 +268,7 @@ class NodeMap {
 
         this._deviceMarker.bindPopup(() => this._nodePopup(this._lastDevice || device, true), {className:'axon-map-popup',maxWidth:300,minWidth:220});
 
+        this._bindNameHover(this._deviceMarker, () => (this._lastDevice || device).device_name || 'Meshpoint');
         this._deviceMarker.addTo(this._map);
     }
 
@@ -286,6 +287,27 @@ class NodeMap {
         }
     }
 
+    _bindNameHover(marker, getName) {
+        marker.on('mouseover', () => {
+            if (marker.isPopupOpen()) return;
+            const label = marker._axonNameLabel;
+            const element = label?.getElement()?.firstElementChild;
+            // Do not duplicate a permanent name that is already visible.
+            if (label && this._map.hasLayer(label) && element &&
+                    element.style.visibility !== 'hidden') return;
+            const content = document.createElement('span');
+            content.textContent = getName();
+            if (marker._axonHoverTooltip) marker._axonHoverTooltip.remove();
+            marker._axonHoverTooltip = L.tooltip({direction:'top', offset:[0,-6],
+                className:'axon-node-hover', opacity:1, interactive:false})
+                .setLatLng(marker.getLatLng()).setContent(content).addTo(this._map);
+        });
+        marker.on('mouseout popupopen remove', () => {
+            marker._axonHoverTooltip?.remove();
+            marker._axonHoverTooltip = null;
+        });
+    }
+
     _addMapName(layer, position, name, color, targetMarker) {
         const label = L.marker(position, {
             interactive: true, keyboard: false, bubblingMouseEvents: false,
@@ -297,6 +319,7 @@ class NodeMap {
             if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
             if (targetMarker && this._map.hasLayer(targetMarker)) targetMarker.openPopup();
         });
+        if (targetMarker) targetMarker._axonNameLabel = label;
         layer.addLayer(label);
     }
 
@@ -382,6 +405,7 @@ class NodeMap {
 
         const name = n.long_name || n.name || n.node_id || '--';
         marker.bindPopup(() => this._nodePopup(n), {className:'axon-map-popup', maxWidth:300, minWidth:220});
+        this._bindNameHover(marker, () => name);
 
         this._markerGroup.addLayer(marker);
         this._markers[n.node_id] = marker;

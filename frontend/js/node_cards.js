@@ -10,6 +10,7 @@ class NodeCards {
     static FILTER_KEYS = new Set(['all', 'direct', 'relayed']);
     static SORT_STORAGE_KEY = 'meshpoint.nodeCards.sortBy';
     static FILTER_STORAGE_KEY = 'meshpoint.nodeCards.filter';
+    static ONLINE_STORAGE_KEY = 'meshpoint.nodeCards.onlineOnly';
 
     constructor(containerId, onCardClick, actions = {}) {
         this._container = document.getElementById(containerId);
@@ -30,6 +31,9 @@ class NodeCards {
         this._sortBy = this._loadSavedSort();
         this._filter = this._loadSavedFilter();
         this._favoritesOnly = false;
+        this._onlineOnly = false;
+        try { this._onlineOnly = localStorage.getItem(NodeCards.ONLINE_STORAGE_KEY) === 'true'; }
+        catch (_e) { /* storage unavailable */ }
 
         const searchEl = document.getElementById('node-search');
         if (searchEl) {
@@ -41,6 +45,7 @@ class NodeCards {
         this._wireSort();
         this._wireFilter();
         this._wireFavoritesToggle();
+        this._wireOnlineToggle();
         if (window.MeshpointDisplayUnits) {
             window.MeshpointDisplayUnits.onChange(() => this._render());
         }
@@ -106,6 +111,24 @@ class NodeCards {
                     detail: { filter: value },
                 }));
             });
+        });
+    }
+
+    _wireOnlineToggle() {
+        const btn = document.getElementById('node-online-toggle');
+        if (!btn) return;
+        const reflect = () => {
+            btn.classList.toggle('nc-pill--active', this._onlineOnly);
+            btn.setAttribute('aria-pressed', String(this._onlineOnly));
+            btn.title = this._onlineOnly ? 'Showing recently heard nodes (click to clear)' : 'Show nodes heard within 2 hours';
+        };
+        reflect();
+        btn.addEventListener('click', () => {
+            this._onlineOnly = !this._onlineOnly;
+            try { localStorage.setItem(NodeCards.ONLINE_STORAGE_KEY, String(this._onlineOnly)); }
+            catch (_e) { /* storage unavailable */ }
+            reflect();
+            this._render();
         });
     }
 
@@ -198,6 +221,9 @@ class NodeCards {
             });
         }
         working = this._applyFilter(working);
+        if (this._onlineOnly) {
+            working = working.filter(n => this._isOnline(n.last_heard || n.last_seen));
+        }
         working = this._applySort(working);
         if (local) working.unshift(local);
 

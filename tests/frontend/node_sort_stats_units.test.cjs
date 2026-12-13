@@ -182,3 +182,29 @@ test('local drawer exposes only Map and no self-directed requests', () => {
     assert.deepEqual(Array.from(remote.children.filter(b => b.children.length), b => b.children[0].textContent),
         ['Message','Map','Traceroute','NodeInfo','Position']);
 });
+
+
+test('online-only filter retains local and recently heard nodes without deleting history', () => {
+    const f = fixture();
+    f.load('node_cards_sort.js');
+    f.load('node_cards.js');
+    const cards = vm.runInContext('Object.create(NodeCards.prototype)', f.context);
+    cards._localNodeId = '1234abcd';
+    cards._localConfig = {long_name:'Local'};
+    cards._nodes = [
+        {node_id:'recent', last_heard:new Date(Date.now()-60000).toISOString(), latest_hops:0},
+        {node_id:'stale', last_heard:new Date(Date.now()-86400000).toISOString(), latest_hops:0},
+        {node_id:'unknown', latest_hops:0},
+    ];
+    cards._container = {innerHTML:'', querySelectorAll:() => []};
+    cards._buildCard = n => n.node_id + ' ';
+    cards._sortBy = 'last_heard';
+    cards._filter = 'direct';
+    cards._onlineOnly = true;
+    cards._render();
+    assert.equal(cards._container.innerHTML, '1234abcd recent ');
+    cards._onlineOnly = false;
+    cards._render();
+    assert.equal(cards._container.innerHTML, '1234abcd recent stale unknown ');
+    assert.equal(cards._nodes.length, 3);
+});

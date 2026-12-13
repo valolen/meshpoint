@@ -11,6 +11,7 @@ class SimplePacketFeed {
         this._seenLoRaWAN = new Set();
         this._transport = 'all';
         this._nodeByLastByte = new Map();
+        this._nodeById = new Map();
         this._onFocus = null;
         this._nodes = [];
         this._filterResetters = [];
@@ -96,12 +97,20 @@ class SimplePacketFeed {
     loadNodes(nodes) {
         this._nodes = nodes;
         this._nodeByLastByte.clear();
+        this._nodeById.clear();
         for (const node of nodes) {
-            const id = node.node_id;
-            if (id && id.length >= 2) {
-                this._nodeByLastByte.set(id.slice(-2).toLowerCase(), id);
+            const id = this._normalizeId(node.node_id);
+            const protocol = node.protocol || 'meshtastic';
+            if (!id) continue;
+            this._nodeById.set(protocol + ':' + id, node);
+            if (protocol === 'meshtastic' && /^[0-9a-f]{8}$/.test(id)) {
+                const key = id.slice(-2);
+                const candidates = this._nodeByLastByte.get(key) || new Set();
+                candidates.add(id);
+                this._nodeByLastByte.set(key, candidates);
             }
         }
+        this._render();
     }
 
     addLoRaWANFrame(frame) {
@@ -388,9 +397,10 @@ class SimplePacketFeed {
 
     _rowHtml(packet) {
         const time = this._formatTime(packet);
-        const srcShort = this._shortId(packet.source_id);
-        const relayByte = packet.relay_node || 0;
-        const srcCell = relayByte
+        const srcShort = this._nodeCell(packet.source_id, packet.protocol);
+        const relayByte = packet.protocol === 'meshcore' || packet.protocol === 'lorawan' ? 0 : packet.relay_node || 0;
+        const selfRelay = relayByte && packet.hop_start > 0 && packet.hop_start === packet.hop_limit && /^[0-9a-f]{8}$/.test(this._normalizeId(packet.source_id)) && parseInt(this._normalizeId(packet.source_id).slice(-2), 16) === Number(relayByte);
+        const srcCell = relayByte && !selfRelay
             ? `${srcShort} <span class="relay-hop">↝ ${this._resolveRelay(relayByte)}</span>`
             : srcShort;
         const sig = packet.signal || {};
@@ -413,7 +423,7 @@ class SimplePacketFeed {
             <td>${time}</td>
             <td class="protocol-${protocol}">${protocol}${this.isMqtt(packet) ? ' <span style="color:#36d399;font-size:0.65rem;font-weight:600">MQTT</span>' : ''}</td>
             <td class="td-source">${srcCell}</td>
-            <td>${this._shortId(packet.destination_id)}</td>
+            <td>${this._nodeCell(packet.destination_id, packet.protocol)}</td>
             <td class="type-${type.replace(/[^a-zA-Z0-9_-]/g, '')}">${type}</td>
             <td class="${this._rssiClass(rssiVal)}">${rssiVal != null ? rssiVal : '--'}</td>
             <td>${rawSnr != null ? Number(rawSnr).toFixed(1) : '--'}</td>
@@ -445,7 +455,9 @@ class SimplePacketFeed {
         if (this._onFocus) this._onFocus(packet.protocol === 'lorawan' ? null : packet.source_id);
 
         window.PacketDetailModal.show(packet, {
-            formatNodeId: (id) => this._shortId(id),
+            formatNodeId: (id) => this._nodeLabel(id, packet.protocol, true),
+            shortNodeId: (id) => this._nodeLabel(id, packet.protocol),
+            formatRelay: (byte) => this._relayLabel(byte, true),
             selectedRow: tr,
             onClose: () => {
                 if (this._onFocus) this._onFocus(null);
@@ -523,17 +535,39 @@ class SimplePacketFeed {
         return snr.toFixed(1);
     }
 
+    _nodeLabel(id, protocol = 'meshtastic', long = false) {
+        const normalized = this._normalizeId(id);
+        const n = this._nodeById.get((protocol || 'meshtastic') + ':' + normalized);
+        const short = this._shortId(id);
+        if (!n || normalized === 'ffffffff' || normalized === 'ffff') return short;
+        const name = long ? (n.long_name || n.short_name) : (n.short_name || n.long_name);
+        return name ? String(name) + (long || String(name).toLowerCase() === short.toLowerCase() ? '' : ' (' + short + ')') : short;
+    }
+
+    _nodeCell(id, protocol) {
+        const label = this._nodeLabel(id, protocol);
+        return '<span title="' + this._esc(String(id || '--')).replace(/"/g, '&quot;') + '">' + this._esc(label) + '</span>';
+    }
+
+    _relayLabel(relayByte, long = false) {
+        const key = Number(relayByte).toString(16).padStart(2, '0');
+        const candidates = this._nodeByLastByte.get(key);
+        if (candidates?.size === 1) {
+            const id = [...candidates][0];
+            return this._nodeLabel(id, 'meshtastic', long) + (long ? ' (!' + id + ')' : '');
+        }
+        return '0x' + key.toUpperCase() + (candidates?.size > 1 ? ' (ambiguous)' : '');
+    }
+
     _resolveRelay(relayByte) {
-        const key = relayByte.toString(16).padStart(2, '0');
-        const fullId = this._nodeByLastByte.get(key);
-        return fullId ? this._shortId(fullId) : `!${key}`;
+        return this._esc(this._relayLabel(relayByte));
     }
 
     _shortId(id) {
         if (!id) return '--';
         if (id.startsWith('lw:')) {
             const [, kind, value] = id.split(':');
-            return this._esc((kind.toLowerCase() === 'deveui' ? 'DevEUI' : 'DevAddr') + ':' + value.toUpperCase());
+            return (kind.toLowerCase() === 'deveui' ? 'DevEUI' : 'DevAddr') + ':' + value.toUpperCase();
         }
         if (id === 'ffffffff' || id === 'ffff') return 'BCAST';
         return id.length > 6 ? `!${id.slice(-4)}` : id;

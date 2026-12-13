@@ -50,7 +50,7 @@ class PacketDetailModal {
         if (packet.protocol === 'lorawan') {
             body.appendChild(this._buildLayer('LoRaWAN', this._lorawanRows(packet)));
         } else {
-        body.appendChild(this._buildLayer('Mesh', this._meshRows(packet, opts.formatNodeId)));
+        body.appendChild(this._buildLayer('Mesh', this._meshRows(packet, opts.formatNodeId, opts.formatRelay)));
         if (packet.packet_type === 'traceroute' && packet.decrypted && packet.decoded_payload) {
             body.appendChild(this._buildLayer('Route', this._traceRows(packet, opts)));
         }
@@ -245,7 +245,7 @@ class PacketDetailModal {
         ];
     }
 
-    _meshRows(packet, formatNodeId) {
+    _meshRows(packet, formatNodeId, formatRelay) {
         const fmt = typeof formatNodeId === 'function' ? formatNodeId : (id) => id || 'n/a';
         const hopsTaken = packet.hop_count != null
             ? packet.hop_count
@@ -273,6 +273,9 @@ class PacketDetailModal {
             });
         }
         if (packet.relay_node) {
+            if (packet.protocol !== 'meshcore' && typeof formatRelay === 'function') {
+                rows.push({key: 'Relay (inferred)', val: formatRelay(packet.relay_node)});
+            }
             rows.push({
                 key: 'Relay byte',
                 val: `0x${Number(packet.relay_node).toString(16).padStart(2, '0')}`,

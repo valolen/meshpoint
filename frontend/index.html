@@ -389,12 +389,14 @@
                                             class="nc-pill nc-pill--star"
                                             aria-pressed="false"
                                             title="Show only favorited nodes">&#9734;</button>
-                                    <button id="node-online-toggle" type="button" class="nc-pill"
-                                            aria-pressed="false" title="Show nodes heard within 2 hours">Online</button>
-                                    <div class="nc-controls__filter" role="group" aria-label="Filter by hop count">
-                                        <button type="button" class="nc-pill nc-pill--active" data-filter="all">All</button>
-                                        <button type="button" class="nc-pill" data-filter="direct">Direct</button>
-                                        <button type="button" class="nc-pill" data-filter="relayed">Relayed</button>
+                                    <div class="nc-controls__filters">
+                                        <button id="node-online-toggle" type="button" class="nc-pill"
+                                                aria-pressed="false" title="Show nodes heard within 2 hours">Online</button>
+                                        <div class="nc-controls__filter" role="group" aria-label="Filter by hop count">
+                                            <button type="button" class="nc-pill nc-pill--active" data-filter="all">All</button>
+                                            <button type="button" class="nc-pill" data-filter="direct">Direct</button>
+                                            <button type="button" class="nc-pill" data-filter="relayed">Relayed</button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="panel__body" id="node-list"></div>

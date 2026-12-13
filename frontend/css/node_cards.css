@@ -35,6 +35,16 @@
     outline-offset: 1px;
 }
 
+.nc-controls__filters {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 0 0 100%;
+    min-width: 0;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
 .nc-controls__filter {
     display: inline-flex;
     gap: 0.25rem;

@@ -56,6 +56,15 @@
             .dashboard__splitter { display: block; cursor: col-resize; touch-action: none; position: relative; }
             .dashboard__splitter::after { content: ""; position: absolute; inset: 0 3px; border-radius: 2px; background: currentColor; opacity: .15; }
             .dashboard__splitter:hover::after, .dashboard__splitter:focus-visible::after { opacity: .8; }
+            /* Wide layout only when every counter fits beside the nodes pane. */
+            .dashboard--raised-nodes { display: grid; grid-template-columns: minmax(0, 1fr) 8px minmax(0, var(--nodes-width, 350px)); grid-template-rows: auto auto minmax(0, 1fr) 220px; column-gap: 0; row-gap: 0.5rem; }
+            .dashboard--raised-nodes > #dashboard-since-host { grid-column: 1 / -1; grid-row: 1; }
+            .dashboard--raised-nodes > .dashboard__stats { grid-column: 1; grid-row: 2; min-width: 0; }
+            .dashboard--raised-nodes > .dashboard__main { display: contents; }
+            .dashboard--raised-nodes .dashboard__map { grid-column: 1; grid-row: 3; min-width: 0; }
+            .dashboard--raised-nodes .dashboard__splitter { grid-column: 2; grid-row: 2 / 4; }
+            .dashboard--raised-nodes .dashboard__side { grid-column: 3; grid-row: 2 / 4; min-width: 0; }
+            .dashboard--raised-nodes > .dashboard__feed { grid-column: 1 / -1; grid-row: 4; }
         }
     </style>
     <link rel="stylesheet" href="css/plugin_pages.css?v=store-20260911-2">
@@ -1109,14 +1118,23 @@
     (() => {
         const grip = document.querySelector('.dashboard__splitter');
         const main = grip.parentElement;
+        const dashboard = main.parentElement;
+        const stats = dashboard.querySelector('.dashboard__stats');
         const key = 'axon-dashboard-nodes-width';
         let preferred = 350;
         try { preferred = Number(localStorage.getItem(key)) || 350; } catch (_) {}
         const apply = () => {
-            if (!main.clientWidth) return;
-            const max = Math.max(280, main.clientWidth - 288);
+            const style = getComputedStyle(dashboard);
+            const available = dashboard.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            if (!(available > 0)) return;
+            const max = Math.max(280, available - 288);
             const width = Math.min(max, Math.max(280, preferred));
-            main.style.setProperty('--nodes-width', width + 'px');
+            dashboard.style.setProperty('--nodes-width', width + 'px');
+            const cards = [...stats.children].filter(card => getComputedStyle(card).display !== 'none');
+            const gap = parseFloat(getComputedStyle(stats).columnGap) || 0;
+            const needed = cards.reduce((sum, card) => sum + card.getBoundingClientRect().width, 0) + gap * Math.max(0, cards.length - 1);
+            const raise = window.matchMedia('(min-width: 1025px)').matches && cards.length > 0 && needed + 12 <= available - width - 8;
+            dashboard.classList.toggle('dashboard--raised-nodes', raise);
             grip.setAttribute('aria-valuemin', '280');
             grip.setAttribute('aria-valuemax', String(max));
             grip.setAttribute('aria-valuenow', String(width));
@@ -1129,7 +1147,7 @@
         });
         grip.addEventListener('pointermove', e => {
             if (!grip.hasPointerCapture(e.pointerId)) return;
-            preferred = Math.round(main.getBoundingClientRect().right - e.clientX - 4);
+            preferred = Math.round(dashboard.getBoundingClientRect().right - parseFloat(getComputedStyle(dashboard).paddingRight) - e.clientX - 4);
             apply();
         });
         grip.addEventListener('lostpointercapture', save);
@@ -1140,7 +1158,13 @@
             preferred = e.key === 'Home' ? 350 : Number(grip.getAttribute('aria-valuenow')) + (e.key === 'ArrowLeft' ? 20 : -20);
             apply(); save();
         });
-        if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(main);
+        if (typeof ResizeObserver === 'function') {
+            const observer = new ResizeObserver(apply);
+            observer.observe(dashboard);
+            observer.observe(stats);
+            for (const card of stats.children) observer.observe(card);
+        }
+        document.fonts?.ready.then(apply);
         window.addEventListener('resize', apply);
         apply();
     })();

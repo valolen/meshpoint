@@ -21,6 +21,30 @@
 
 class MeshpointNodeCardsSort {
     static FILTER_STORAGE_KEY = 'meshpoint.nodeCards.filter';
+    static ONLINE_STORAGE_KEY = 'meshpoint.nodeCards.onlineOnly';
+    static ONLINE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
+    static _onlineOnly = null;
+
+    static readOnlineOnly() {
+        if (this._onlineOnly !== null) return this._onlineOnly;
+        try { return localStorage.getItem(this.ONLINE_STORAGE_KEY) === 'true'; }
+        catch (_e) { return false; }
+    }
+
+    static setOnlineOnly(value) {
+        this._onlineOnly = Boolean(value);
+        try { localStorage.setItem(this.ONLINE_STORAGE_KEY, String(this._onlineOnly)); }
+        catch (_e) { /* storage unavailable */ }
+    }
+
+    static isOnline(timestamp, now = Date.now()) {
+        const ms = this._heardMs(timestamp);
+        return Number.isFinite(ms) && now - ms < this.ONLINE_THRESHOLD_MS;
+    }
+
+    static applyOnlineFilter(nodes, enabled = this.readOnlineOnly(), now = Date.now()) {
+        return enabled ? nodes.filter(n => this.isOnline(n.last_heard || n.last_seen, now)) : nodes;
+    }
     static FILTER_KEYS = new Set(['all', 'direct', 'relayed']);
 
     static readSavedFilter() {

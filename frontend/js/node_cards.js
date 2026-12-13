@@ -5,12 +5,10 @@
  */
 class NodeCards {
     /** Match Meshtastic-style "recently heard" (not cloud device heartbeat at 15 min). */
-    static ONLINE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
     static SORT_KEYS = new Set(['last_heard', 'signal', 'hops', 'packets', 'name']);
     static FILTER_KEYS = new Set(['all', 'direct', 'relayed']);
     static SORT_STORAGE_KEY = 'meshpoint.nodeCards.sortBy';
     static FILTER_STORAGE_KEY = 'meshpoint.nodeCards.filter';
-    static ONLINE_STORAGE_KEY = 'meshpoint.nodeCards.onlineOnly';
 
     constructor(containerId, onCardClick, actions = {}) {
         this._container = document.getElementById(containerId);
@@ -31,9 +29,7 @@ class NodeCards {
         this._sortBy = this._loadSavedSort();
         this._filter = this._loadSavedFilter();
         this._favoritesOnly = false;
-        this._onlineOnly = false;
-        try { this._onlineOnly = localStorage.getItem(NodeCards.ONLINE_STORAGE_KEY) === 'true'; }
-        catch (_e) { /* storage unavailable */ }
+        this._onlineOnly = window.MeshpointNodeCardsSort.readOnlineOnly();
 
         const searchEl = document.getElementById('node-search');
         if (searchEl) {
@@ -125,10 +121,12 @@ class NodeCards {
         reflect();
         btn.addEventListener('click', () => {
             this._onlineOnly = !this._onlineOnly;
-            try { localStorage.setItem(NodeCards.ONLINE_STORAGE_KEY, String(this._onlineOnly)); }
-            catch (_e) { /* storage unavailable */ }
+            window.MeshpointNodeCardsSort.setOnlineOnly(this._onlineOnly);
             reflect();
             this._render();
+            document.dispatchEvent(new CustomEvent('meshpoint:nodeCardsFilter', {
+                detail: { filter: this._filter, onlineOnly: this._onlineOnly },
+            }));
         });
     }
 
@@ -222,7 +220,7 @@ class NodeCards {
         }
         working = this._applyFilter(working);
         if (this._onlineOnly) {
-            working = working.filter(n => this._isOnline(n.last_heard || n.last_seen));
+            working = window.MeshpointNodeCardsSort.applyOnlineFilter(working, true);
         }
         working = this._applySort(working);
         if (local) working.unshift(local);
@@ -615,9 +613,7 @@ class NodeCards {
     }
 
     _isOnline(lastHeard) {
-        const ms = this._heardMs(lastHeard);
-        if (Number.isNaN(ms)) return false;
-        return (Date.now() - ms) < NodeCards.ONLINE_THRESHOLD_MS;
+        return window.MeshpointNodeCardsSort.isOnline(lastHeard);
     }
 
     _timeAgo(ts) {

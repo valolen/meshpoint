@@ -208,3 +208,28 @@ test('online-only filter retains local and recently heard nodes without deleting
     assert.equal(cards._container.innerHTML, '1234abcd recent stale unknown ');
     assert.equal(cards._nodes.length, 3);
 });
+
+
+test('map and node list share online filtering and UTC age threshold', () => {
+    const f = fixture();
+    f.load('node_cards_sort.js');
+    f.load('components/node_map.js');
+    const helper = f.window.MeshpointNodeCardsSort;
+    const map = vm.runInContext('Object.create(NodeMap.prototype)', f.context);
+    const now = Date.now();
+    const nodes = [
+        {node_id:'recent', last_heard:new Date(now-60000).toISOString()},
+        {node_id:'stale', last_heard:new Date(now-3*3600000).toISOString()},
+        {node_id:'unknown'},
+    ];
+    const ids = xs => Array.from(xs, n => n.node_id);
+    helper.setOnlineOnly(true);
+    assert.deepEqual(ids(map._nodesForMapMarkers(nodes)), ['recent']);
+    assert.deepEqual(ids(helper.applyOnlineFilter(nodes)), ['recent']);
+    assert.equal(helper.isOnline(new Date(now-7200000).toISOString(), now), false);
+    assert.equal(helper.isOnline(new Date(now-7199999).toISOString(), now), true);
+    assert.equal(f.stored.get('meshpoint.nodeCards.onlineOnly'), 'true');
+    helper.setOnlineOnly(false);
+    assert.deepEqual(ids(map._nodesForMapMarkers(nodes)), ['recent','stale','unknown']);
+    assert.equal(nodes.length, 3);
+});

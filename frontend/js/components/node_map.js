@@ -146,6 +146,7 @@ class NodeMap {
             if (hop !== 'all') {
                 out = window.MeshpointNodeCardsSort.applyFilter(out, hop);
             }
+            out = window.MeshpointNodeCardsSort.applyOnlineFilter(out);
         }
         if (window.MeshpointRadioViewFilter) {
             const key = MeshpointRadioViewFilter.current();
@@ -196,6 +197,7 @@ class NodeMap {
             MeshpointRadioViewFilter.noteNodes(nodes);
         }
 
+        this.clearFocusLine();
         this._markerGroup.clearLayers();
         this._nodeNames.clearLayers();
         this._coverageLayer.clearLayers();
@@ -306,7 +308,7 @@ class NodeMap {
         let extra = '';
         if (isRecent) extra += ' node-marker-wrap--recent';
         if (isFav) extra += ' node-marker-wrap--fav';
-        const active = heard && Date.now() - new Date(heard).getTime() < 7200000;
+        const active = window.MeshpointNodeCardsSort.isOnline(heard);
         const color = !active ? '#778395' : isMeshtastic ? '#00d5c7' : '#a78bfa';
         const role = Number(n.role);
         const glyph = !isMeshtastic ? '◆' : [2,3,4,11].includes(role) ? '↔' : role === 5 ? '⌖' : role === 6 ? '◇' : '●';

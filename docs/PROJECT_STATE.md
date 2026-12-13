@@ -1,13 +1,13 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-11. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-13. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Latest source checkpoint before this documentation update: 31f9906 (Recovery STATUS signal precision and compact mesh counts). Earlier sections are historical; prefer the latest dated milestone.
+- Latest source checkpoint before this documentation update: 5ad0b28 (shared Online filter for node list and map). Earlier sections are historical; prefer the latest dated milestone.
 - Own roadmap and gaps stay in PROJECT_STATE and KNOWN_GAPS. External code candidates and upstream adoption are tracked separately in [TO_FORK.md](TO_FORK.md).
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
@@ -323,3 +323,10 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 - 72fb0a9: extended STATUS (sampled CPU, TCP reachability, gateway/MAC, MeshRadar, airtime remaining and signal in both directions). User reported 19 passing tests and one successful extended STATUS (1639 ms).
 - 31f9906: RSSI one decimal, SNR two decimals with version 3 wire precision; three uint16 node counts, unknown sentinel, bounded read-only SQL. Direct count means unique Meshtastic sources with retained non-MQTT RF packets, RSSI and known zero hops in last 24 hours; excludes unknown hop-start and does not establish every direct neighbor. Latest revision not yet tested on hardware or by pytest. New receiver accepts STATUS v1/v2/v3; update both peers for v3 replies. No HAL or RF offset change.
 - Agreed final command set: PING, STATUS, RESTART, REBOOT, SEND, TRACE, RAW API. Same command set on LoRa/MQTT. Root password confirmation for RESTART/REBOOT/RAW API, no storage; authentication design and secure password transport require validation before execution. RAW API restricted to supported Meshtastic Client API commands with compact OK/FAILED response; local GUI API Reference with copyable syntax/examples. No bulk node/history export, arbitrary shell, background polling or automatic repeated execution. MQTT and independent service remain pending.
+
+## 2026-12-12/13 — Node UI, privacy feedback and update dashboard
+- Own Meshtastic echoes (#200): c7e09f1 backend drop before remote storage/callbacks, a3f363d independent pinned local card, e53d93b local drawer without self-directed actions. AXM1 backend tests 2 passed; live own-source decoded telemetry observed after TX with matching size/timing (RX packet ID not logged), existing self row unchanged. UI visually accepted. Historical self rows not deleted. Frontend automated tests not run on Bobcat (Node.js absent).
+- Upstream accepted stricter MQTT consent through #201 and own-node fixes through #203 into feat/v0.8.1; maintainer reported live RF verification and preserved AXON authorship. AXON remains on its own branch; no upstream merge performed here. AI-assisted implementation and human-led hardware validation acknowledged in README (da566e7).
+- Database reference: [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md), observed AXM1 SQLite schema, path and reusable read-only queries (34abc5e). Consult before asking owner to dump schema again.
+- Online filter: cf38bdb, d7cdc0c, 0be87af, 5ad0b28. Compact four signal bars beside Favorites; existing two-hour recently-heard criterion shared by node list and map, browser-persisted preference, independent of hop and favorite filters. Default off; local card and device marker remain visible. Dashboard refresh cycle 15 seconds; toggle refreshes map immediately. No data deletion or RF/backend changes. Owner confirmed shared filter works on 2026-12-13. Automated JS tests added but not run. Map uses existing hop/radio filters; Favorites/search are list-only. Online is last-heard heuristic, not a live connectivity probe.
+- Update dashboard: 4448079 distinguishes Markdown documentation-only commits from software changes, neutral DOCS marker and no software-update cue when only docs pending. Uncertain classification treated as software. Apply mechanism unchanged: manual apply still restarts even for docs-only updates. Automated tests and live verification of classification pending.

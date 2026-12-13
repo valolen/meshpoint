@@ -104,4 +104,9 @@ Recovery field checkpoint (2026-12-11): bidirectional IF4 PING/PONG 343/357 ms a
 
 - Native local identity is registered before capture startup, independently of recovery or TX enablement; refreshed from TX identity when participant replies are configured.
 - Drop decoded own-source Meshtastic echoes before storage, telemetry, callbacks, relay or uplink; defensive roster guard also prevents self upserts/counts. MeshCore unchanged.
-- Existing remote roster rows are not deleted automatically. Regression tests added; field verification and safe cleanup of previously stored self rows pending.
+- Existing remote roster rows are not deleted automatically. AXM1: 2 backend regression tests passed; live decoded own-source telemetry after update left existing self row unchanged, matching TX type/size/timing (RX packet ID not logged). Local card and drawer visually accepted. Frontend automated tests not run. Upstream #203 incorporated fixes with authorship preserved; maintainer reported matching-ID RF tests. Historical row cleanup remains separate.
+
+### AXON-014 — Stale nodes in dashboard list and map
+- Status: implemented and owner visually confirmed working 2026-12-13; automated JS tests not run.
+- cf38bdb adds browser-persisted Online toggle; 0be87af compact signal-bars icon restores one-row controls; 5ad0b28 shares two-hour last-heard criterion between list and map and refreshes map on toggle. Own card and device marker remain independent; no DB deletion. Default off. No radio/backend changes.
+- Online means recently heard, not guaranteed connectivity. Existing hop/radio filters still apply; Favorites and search remain list-only. Verify automated tests when a Node.js environment is available.

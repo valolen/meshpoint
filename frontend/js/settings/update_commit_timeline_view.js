@@ -58,13 +58,13 @@ class UpdateCommitTimelineView {
 
         this._renderChrome(status, behind, newCount, shown.length);
         this.root.hidden = false;
-        this.root.dataset.state = behind > 0 ? 'behind' : 'current';
+        this.root.dataset.state = (status.software_commits_behind ?? behind) > 0 ? 'behind' : 'current';
     }
 
     _buildRow(commit, isNew, index) {
         const li = document.createElement('li');
         li.className = 'update-history__row';
-        if (isNew) {
+        if (isNew && !commit.docs_only) {
             li.classList.add('update-history__row--new');
             li.style.setProperty('--row-stagger', `${index * 45}ms`);
         } else {
@@ -90,7 +90,8 @@ class UpdateCommitTimelineView {
         if (isNew) {
             const pill = document.createElement('span');
             pill.className = 'update-history__pill';
-            pill.textContent = 'NEW';
+            pill.textContent = commit.docs_only ? 'DOCS' : 'NEW';
+            if (commit.docs_only) pill.classList.add('update-history__pill--docs');
             top.appendChild(pill);
         }
 
@@ -110,6 +111,20 @@ class UpdateCommitTimelineView {
     }
 
     _renderChrome(status, behind, newCount, shownCount) {
+        const docs = Number(status.documentation_commits_behind) || 0;
+        const software = status.software_commits_behind ?? behind;
+        if (docs > 0) {
+            if (this.titleEl) this.titleEl.textContent = software ? 'Ready to land' : 'Documentation only';
+            if (this.badgeEl) {
+                this.badgeEl.hidden = false;
+                this.badgeEl.textContent = software ? `${software} software · ${docs} docs` : `${docs} docs pending`;
+            }
+            if (this.footEl) {
+                this.footEl.hidden = false;
+                this.footEl.textContent = software ? 'Apply update includes documentation.' : 'No software update needed. Documentation can wait.';
+            }
+            return;
+        }
         if (this.titleEl) {
             this.titleEl.textContent = behind > 0
                 ? 'Ready to land'

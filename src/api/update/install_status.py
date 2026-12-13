@@ -384,6 +384,46 @@ def list_branch_commits(
     return commits
 
 
+def classify_incoming_commits(repo_path: str, branch: str, behind: int, *,
+                              runner: GitRunner, use_sudo: bool) -> set[str] | None:
+    """Return docs-only commit SHAs, or None if classification is uncertain.
+
+    Only ordinary nonempty commits changing Markdown under docs/ or README.md
+    qualify. Merges, renames crossing the allowlist, and unknown paths are
+    conservatively treated as software updates. Count the entire range, not
+    only the short display timeline.
+    """
+    git = ["sudo", "git"] if use_sudo else ["git"]
+    try:
+        rc, out, _ = runner(
+            [*git, "log", "--format=%x1e%h%x09%P", "--name-only",
+             "--no-renames", "-m", f"HEAD..origin/{branch}"],
+            repo_path, 30.0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if rc != 0:
+        return None
+    records = {}
+    for block in out.split("\x1e"):
+        if not block.strip():
+            continue
+        lines = block.strip().splitlines()
+        sha, sep, parents = lines[0].partition("\t")
+        # A root commit or malformed output is not safe to classify.
+        if not sep or not re.fullmatch(r"[0-9a-f]{7,64}", sha):
+            return None
+        paths = [line for line in lines[1:] if line.strip()]
+        docs = len(parents.split()) == 1 and bool(paths) and all(
+            path == "README.md" or (path.startswith("docs/") and path.endswith(".md"))
+            for path in paths
+        )
+        records[sha] = records.get(sha, True) and docs
+    if len(records) != behind:
+        return None
+    return {sha for sha, docs in records.items() if docs}
+
+
 def build_install_status_payload(
     *,
     registry: ReleaseChannelRegistry,
@@ -423,6 +463,7 @@ def build_install_status_payload(
     sync_error: Optional[str] = None
     checked_at: Optional[str] = None
     incoming_commits: list[dict] = []
+    docs_shas: set[str] | None = None
 
     if sync_remote and compare_branch:
         ok, err = git_fetch_origin_branch(
@@ -437,6 +478,7 @@ def build_install_status_payload(
             remote_sha_short = remote_sha
             checked_at = datetime.now(timezone.utc).isoformat()
             if behind:
+                docs_shas = classify_incoming_commits(repo_path, compare_branch, behind, runner=runner, use_sudo=use_sudo)
                 incoming_commits = list_incoming_commits(
                     repo_path,
                     compare_branch,
@@ -452,7 +494,7 @@ def build_install_status_payload(
     if version_branch:
         remote_version = fetch_remote_version_sync(version_branch)
     if sync_remote and commits_behind is not None:
-        update_available = commits_behind > 0
+        update_available = commits_behind > (len(docs_shas) if docs_shas is not None and commits_ahead == 0 else 0)
     elif remote_version:
         try:
             update_available = (
@@ -474,7 +516,14 @@ def build_install_status_payload(
             use_sudo=use_sudo,
         )
 
+    docs_count = len(docs_shas) if docs_shas is not None and commits_ahead == 0 else 0
+    for commit in incoming_commits + remote_commits:
+        if docs_shas is not None and commit["sha"] in docs_shas:
+            commit["docs_only"] = True
+
     return {
+        "documentation_commits_behind": docs_count,
+        "software_commits_behind": None if commits_behind is None else commits_behind - docs_count,
         "local_version": __version__,
         "install_branch": branch,
         "install_sha_short": sha,

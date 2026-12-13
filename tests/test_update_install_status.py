@@ -301,3 +301,18 @@ class TestResolveCompareBranch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDocumentationClassification(unittest.TestCase):
+    def test_docs_and_mixed_commits(self):
+        from src.api.update.install_status import classify_incoming_commits
+        out = "\x1eaaaaaaa\t1111111\n\nREADME.md\ndocs/STATE.md\n\x1ebbbbbbb\t2222222\n\ndocs/STATE.md\nsrc/version.py\n"
+        runner = lambda *args: (0, out, "")
+        self.assertEqual(classify_incoming_commits("/tmp", "main", 2, runner=runner, use_sudo=False), {"aaaaaaa"})
+        self.assertIsNone(classify_incoming_commits("/tmp", "main", 3, runner=runner, use_sudo=False))
+
+    def test_merge_and_failure_are_conservative(self):
+        from src.api.update.install_status import classify_incoming_commits
+        runner = lambda *args: (0, "\x1eaaaaaaa\t1111111 2222222\n\nREADME.md\n", "")
+        self.assertEqual(classify_incoming_commits("/tmp", "main", 1, runner=runner, use_sudo=False), set())
+        self.assertIsNone(classify_incoming_commits("/tmp", "main", 1, runner=lambda *args: (1, "", "denied"), use_sudo=False))

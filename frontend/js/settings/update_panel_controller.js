@@ -143,6 +143,8 @@ class UpdatePanelController {
             const behind = this._installStatus.commits_behind;
             if (this._installStatus.sync_error) {
                 this._setStatus('error', 'Could not reach GitHub.');
+            } else if (behind > 0 && this._installStatus.software_commits_behind === 0) {
+                this._setStatus('success', 'Software up to date. Documentation changes pending.');
             } else if (behind != null && behind > 0) {
                 this._setStatus(
                     'success',
@@ -169,7 +171,7 @@ class UpdatePanelController {
     _syncApplyCue() {
         if (!this.applyBtn) return;
         const behind = this._installStatus && this._installStatus.commits_behind;
-        const ready = Number(behind) > 0;
+        const ready = Number(this._installStatus?.software_commits_behind ?? behind) > 0;
         this.applyBtn.classList.toggle('update-apply--ready', ready);
     }
 
@@ -234,16 +236,16 @@ class UpdatePanelController {
         }
         const parts = [];
         if (behind > 0) {
-            parts.push(
-                `${behind} commit${behind === 1 ? '' : 's'} waiting on origin/${branch}`,
-            );
+            const docs = Number(status.documentation_commits_behind) || 0;
+            const software = status.software_commits_behind ?? behind;
+            parts.push(docs ? `${software} software · ${docs} documentation commits on origin/${branch}` : `${behind} commit${behind === 1 ? '' : 's'} waiting on origin/${branch}`);
         }
         if (ahead > 0) {
             parts.push(
                 `${ahead} local commit${ahead === 1 ? '' : 's'} not on origin`,
             );
         }
-        this.syncHintEl.dataset.kind = behind > 0 ? 'behind' : '';
+        this.syncHintEl.dataset.kind = (status.software_commits_behind ?? behind) > 0 ? 'behind' : 'ok';
         this.syncHintEl.textContent = this._withLastChecked(
             parts.join(' · '),
             status,

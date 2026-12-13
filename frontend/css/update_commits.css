@@ -290,3 +290,5 @@
         animation: none;
     }
 }
+
+.update-history__pill--docs { background: transparent; color: var(--text-muted, #94a3b8); border: 1px solid currentColor; }

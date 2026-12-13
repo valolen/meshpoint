@@ -16,6 +16,14 @@
 [![Last AXON commit](https://img.shields.io/github/last-commit/valolen/meshpoint/axon-multichannel)](https://github.com/valolen/meshpoint/commits/axon-multichannel)
 [![Version](https://img.shields.io/badge/version-0.8.0-orange.svg)](docs/CHANGELOG.md)
 
+## Development and AI assistance
+
+AXON Meshpoint is developed by Valerij Olenkovic in collaboration with ChatGPT (OpenAI), combining human-led engineering, AI-assisted implementation, and real-world hardware validation.
+
+Valerij defines the project goals, requirements and practical use cases, makes engineering decisions, and performs testing on physical hardware. ChatGPT assists with source-code analysis, software design, code implementation, automated test development and documentation. Much of the AXON-specific code is generated or modified with AI assistance; hardware validation and project decisions remain human-led.
+
+This acknowledgement applies to AXON's development work and does not replace the authorship or attribution of the original Meshpoint project or its other contributors.
+
 ## What makes AXON different?
 
 AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dashboard, messaging, storage and optional cloud integration. Our focus is to connect independent mesh coverage areas over MQTT while retaining local RF operation, explicit privacy controls and useful diagnostics, using affordable retired LoRaWAN mining hardware.

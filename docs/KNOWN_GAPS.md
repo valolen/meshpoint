@@ -77,6 +77,9 @@ Living register of defects, missing functionality and compatibility gaps discove
 - Status: source-implemented 4f06c37; UI field observed; actual broker routing and focused tests pending.
 - Verify isolated test prefixes, blank/global fallback, channel-specific uplink/downlink, mismatch rejection, unchanged map reporting and privacy policies. Restart required. Check compatibility of older configuration clients and invalid hand-edited settings.
 
+### AXON-015 — Unified packet monitor verification
+- Source implemented: 196f551 LoRaWAN dashboard integration, e0c191b MQTT ingress and independent transport filters, e07ba2b packet node labels. Owner screenshot confirms LoRaWAN history/LW filter; owner accepted node label UI. Fresh LoRaWAN WebSocket reception, MQTT end-to-end filtering/dedup and detail metadata, and new automated regression tests remain unverified. Additional MQTT ingress is live-only; separate LoRaWAN storage and monitor retained. See PROJECT_STATE milestone for exact scope and limitations.
+
 ## Resolved
 
 ### AXON-008 — MQTT broadcast TEXT missing from local Messages

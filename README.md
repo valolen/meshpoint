@@ -43,8 +43,8 @@ AXON builds on the original Meshpoint's native SX1302/SX1303 radio, browser dash
 | System Recovery | Independent public-sync RF management channel on IF4, mutually trusted Meshtastic PKI identities, encrypted PING and compact system/network STATUS, replay protection and persistent airtime accounting | Bidirectional PING and extended STATUS field-tested; latest counters pending verification |
 | LoRaWAN monitor | Local passive frame decoding, DevEUI/DevAddr observations, network labels and retained frame history | Real traffic observed; no LoRaWAN TX or network server |
 | Relay | Optional RSSI filtering, disabled by default for native Meshtastic; existing hop/rate/duty safeguards retained | Implemented; focused tests passed, controlled RF validation pending |
-| Node management | Server-persisted favorites, compact Msg / Map / Trace actions, local node indicators and filters | Favorites persistence verified; CLIENT_BASE behavior planned |
-| Dashboard | Improved mobile layout, topology and experimental coverage views, shared display settings and custom sidebar title | Implemented; selected UI features field-tested |
+| Node management | Server-persisted favorites, pinned local card, compact Msg / Map / Trace actions, shared two-hour Online filter for list and map | Favorites and Online filter field-verified; CLIENT_BASE behavior planned |
+| Dashboard | Unified Meshtastic/MeshCore/LoRaWAN packet view, RF/MQTT transport filters, known node names, topology and experimental coverage views, shared display settings and custom sidebar title | LoRaWAN history and node labels visually verified; live MQTT and LoRaWAN event verification pending |
 | Bobcat deployment | Board-specific SPI/GPIO preparation, installer guard against generic OS upgrades | Two prepared devices operational; fresh automated install not qualified |
 
 ### Highlight: private-channel Direct Messaging over MQTT

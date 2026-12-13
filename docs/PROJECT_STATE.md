@@ -7,7 +7,7 @@ Read this first when continuing in a new ChatGPT conversation. This is the AXON 
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Latest source checkpoint before this documentation update: 4ebfa27 (packet JSON export). Earlier sections are historical; prefer the latest dated milestone.
+- Latest source checkpoint before this documentation update: 4aeda29 (adaptive raised Nodes dashboard layout). Earlier sections are historical; prefer the latest dated milestone.
 - Own roadmap and gaps stay in PROJECT_STATE and KNOWN_GAPS. External code candidates and upstream adoption are tracked separately in [TO_FORK.md](TO_FORK.md).
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
@@ -342,3 +342,8 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 - 4ebfa27: Copy JSON and Save JSON in Packet Detail, local browser export using axon.packet-export.v1 with the original packet object and separate display labels. No server request or database change.
 - A small feature made especially for ChatGPT, at Valerij's initiative :) — so our AI-assisted development workflow can use exact machine-readable packet data instead of screenshots, avoid transcription errors and diagnose real radio traffic more efficiently.
 - Owner confirmed Copy JSON works by sharing a real Meshtastic position packet export. Save JSON and automated JS tests remain unverified. Export may contain decrypted payloads and private coordinates; share selectively.
+
+### Adaptive dashboard layout — 2026-12-13
+- 4aeda29: raise the Nodes panel alongside the stat counters when the actual dashboard width can accommodate all visible counters, the selected Nodes width and splitter. The map stays below the counters; Packets spans the full width. Existing counter fonts and sizes, saved splitter width and narrow/mobile layout are retained by design. ResizeObserver and font readiness trigger layout recalculation.
+- Owner screenshot confirms the raised layout on a wide desktop: all 11 counters visible and Nodes begins at counter height. Owner accepted this layout. Narrow-window fallback, splitter dragging across the threshold and mobile regression checks remain pending; do not mark those verified.
+- Frontend-only change in frontend/index.html; if necessary revert 4aeda29 specifically, retaining the preceding packet monitor and JSON export work.

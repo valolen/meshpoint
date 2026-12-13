@@ -222,6 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Establish connection/status immediately. Hydrate the initial snapshot
     // before subscribing the packet widgets so it cannot overwrite live data.
+    window.concentratorWS.on('mqtt_packet', packet => packetFeed.addPacket(packet));
     window.concentratorWS.on('lorawan_frame', frame => packetFeed.addLoRaWANFrame(frame));
     window.concentratorWS.on('connected', () => _loadLoRaWANFeed(packetFeed));
     window.concentratorWS.connect();
@@ -230,6 +231,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     window.concentratorWS.on('packet', (packet) => {
         packetFeed.addPacket(packet);
+        if (packetFeed.isMqtt(packet)) return;
         nodeMap.updateFromPacket(packet);
         nodeCards.updateFromPacket(packet);
         _incrementPacketCount();

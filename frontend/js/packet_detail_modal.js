@@ -363,6 +363,9 @@ class PacketDetailModal {
         return [
             { key: 'Packet ID', val: packet.packet_id || 'n/a' },
             { key: 'Source', val: packet.capture_source || 'n/a' },
+            ...(packet.mqtt_topic ? [{key:'MQTT topic', val:packet.mqtt_topic}] : []),
+            ...(packet.mqtt_gateway_id ? [{key:'MQTT gateway', val:packet.mqtt_gateway_id}] : []),
+            ...(packet.mqtt_channel ? [{key:'MQTT channel', val:packet.mqtt_channel}] : []),
             { key: 'Timestamp', val: packet.timestamp || 'n/a' },
         ];
     }

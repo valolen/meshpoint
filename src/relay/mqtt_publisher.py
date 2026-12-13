@@ -116,6 +116,7 @@ class MqttPublisher:
         self._downlink_loop = None
         self._downlink_tx = None
         self._downlink_local = None
+        self._downlink_observer = None
         self._downlink_primary = None
         self._downlink_seen = OrderedDict()
         self._own_trace_ids = OrderedDict()
@@ -707,11 +708,12 @@ class MqttPublisher:
 
         return messages
 
-    def configure_downlink(self, tx_service, primary_name: str, primary_key: str, local_receive=None) -> None:
+    def configure_downlink(self, tx_service, primary_name: str, primary_key: str, local_receive=None, observer=None) -> None:
         """Bind native TX on the asyncio thread, before accepting MQTT input."""
         self._downlink_loop = asyncio.get_running_loop()
         self._downlink_tx = tx_service
         self._downlink_local = local_receive
+        self._downlink_observer = observer
         self._downlink_primary = (primary_name, primary_key)
         if self._connected and self._client:
             self._subscribe_downlink(self._client)
@@ -838,6 +840,13 @@ class MqttPublisher:
             if trace_identity is not None:
                 self._remember_trace_bridge(trace_identity)
             self._downlink_pending += 1
+            # Observe once after existing policy, validation and dedup gates.
+            # Monitoring failures must never interfere with delivery.
+            if self._downlink_observer is not None:
+                try:
+                    self._downlink_observer(raw, name, data, topic, gateway)
+                except Exception:
+                    logger.exception("MQTT dashboard observation failed")
             if f"{pkt.to:08x}" == self._node_id:
                 asyncio.create_task(self._deliver_local_downlink(raw, name, pkt.id, data))
             elif pkt.to == 0xffffffff and data.portnum == 1 and self._downlink_local is not None:

@@ -399,6 +399,25 @@ class PipelineCoordinator:
             and abs(signal.bandwidth_khz - radio.bandwidth_khz) < 0.1
         )
 
+    def mqtt_dashboard_record(self, raw: bytes, channel_name: str, data, topic: str, gateway: str) -> dict | None:
+        """Decode an accepted broker ingress for local display only."""
+        if self._config.transmit.ignore_mqtt is True:
+            return None
+        packet = self._router.meshtastic_decoder.decode(
+            raw, signal=None, pre_decoded={
+                "portnum": int(data.portnum), "payload": bytes(data.payload),
+                "request_id": int(data.request_id), "bitfield": int(data.bitfield),
+                "channel_name": channel_name,
+            },
+        )
+        if packet is None or not packet.decrypted:
+            return None
+        packet.capture_source = "mqtt"
+        packet.via_mqtt = True
+        result = packet.to_dict()
+        result.update(mqtt_topic=topic, mqtt_gateway_id=gateway, mqtt_channel=channel_name)
+        return result
+
     async def receive_mqtt_local(self, raw: bytes, channel_name: str, data) -> None:
         """Deliver a validated MQTT envelope locally, without RF/relay/uplink."""
         if self._config.transmit.ignore_mqtt is True:

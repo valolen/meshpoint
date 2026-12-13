@@ -237,7 +237,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 )
                 pipeline.mqtt_publisher.configure_downlink(
                     tx_service, primary_name, config.meshtastic.default_key_b64,
-                    local_receive=pipeline.receive_mqtt_local
+                    local_receive=pipeline.receive_mqtt_local,
+                    observer=lambda raw, name, data, topic, gateway: _on_mqtt_observed(
+                        pipeline.mqtt_dashboard_record(raw, name, data, topic, gateway)
+                    ),
                 )
         setup_meshcore_contact_enrichment(pipeline, meshcore_tx_ref)
         if meshcore_tx_ref and meshcore_tx_ref.connected:
@@ -1933,6 +1936,16 @@ def _read_busted_html(path: Path) -> str:
     from src.api.html_assets import bust_asset_urls
 
     return bust_asset_urls(path.read_text(encoding="utf-8"))
+
+
+def _on_mqtt_observed(record: dict | None) -> None:
+    if record is None:
+        return
+    import asyncio
+    try:
+        asyncio.get_running_loop().create_task(ws_manager.broadcast("mqtt_packet", record))
+    except RuntimeError:
+        pass
 
 
 def _on_lorawan_received(frame: dict) -> None:

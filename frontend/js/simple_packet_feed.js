@@ -9,6 +9,7 @@ class SimplePacketFeed {
         this._count = 0;
         this._packets = [];
         this._seenLoRaWAN = new Set();
+        this._transport = 'all';
         this._nodeByLastByte = new Map();
         this._onFocus = null;
         this._nodes = [];
@@ -23,7 +24,49 @@ class SimplePacketFeed {
             MeshpointRadioViewFilter.wirePills(pills);
             document.addEventListener(MeshpointRadioViewFilter.EVENT, () => this._render());
         }
+        this._installTransport(pills);
         this._installClearAll(pills);
+    }
+
+    isMqtt(packet) {
+        return packet.capture_source === 'mqtt' || packet.capture_source === 'mqtt_local';
+    }
+
+    _isRF(packet) {
+        if (this.isMqtt(packet)) return false;
+        const source = String(packet.capture_source || '');
+        return packet.protocol === 'lorawan' || source === 'concentrator' ||
+            source.startsWith('meshcore_usb') || source.startsWith('meshtastic_usb') ||
+            (packet.signal?.rssi ?? packet.rssi) < 0;
+    }
+
+    _matchesTransport(packet) {
+        return this._transport === 'mqtt' ? this.isMqtt(packet) :
+            this._transport === 'rf' ? this._isRF(packet) : true;
+    }
+
+    _installTransport(pills) {
+        if (!pills) return;
+        const group = document.createElement('span');
+        group.style.cssText = 'display:inline-flex;gap:4px;align-items:center;border-left:1px solid #344154;padding-left:8px;margin-left:8px';
+        group.setAttribute('role','group');
+        group.setAttribute('aria-label','Packet transport');
+        const buttons = ['rf','mqtt'].map(key => {
+            const btn = document.createElement('button');
+            btn.type = 'button'; btn.className = 'nc-pill'; btn.textContent = key.toUpperCase();
+            btn.addEventListener('click', () => {
+                this._transport = this._transport === key ? 'all' : key;
+                this._reflectTransport(); this._render();
+            });
+            group.appendChild(btn); return [key,btn];
+        });
+        this._reflectTransport = () => buttons.forEach(([key,btn]) => {
+            btn.classList.toggle('nc-pill--active', this._transport === key);
+            btn.setAttribute('aria-pressed', String(this._transport === key));
+        });
+        this._reflectTransport();
+        pills.after(group);
+        this._transportGroup = group;
     }
 
     _installClearAll(pills) {
@@ -37,11 +80,13 @@ class SimplePacketFeed {
             this._sourceIds.clear();
             this._sourceMode = 'both';
             this._columnFilters.clear();
+            this._transport = 'all';
+            this._reflectTransport?.();
             for (const reset of this._filterResetters) reset();
             if (window.MeshpointRadioViewFilter) MeshpointRadioViewFilter.set('all');
             else this._render();
         });
-        pills.after(btn);
+        (this._transportGroup || pills).after(btn);
     }
 
     setOnFocus(cb) {
@@ -79,6 +124,19 @@ class SimplePacketFeed {
     }
 
     addPacket(packet) {
+        if (this.isMqtt(packet) && packet.packet_id && packet.source_id) {
+            const idx = this._packets.findIndex(p => this.isMqtt(p) &&
+                p.protocol === packet.protocol && p.packet_id === packet.packet_id &&
+                p.source_id === packet.source_id);
+            if (idx >= 0) {
+                const prior = this._packets[idx];
+                this._packets[idx] = {...prior, ...packet,
+                    mqtt_topic: packet.mqtt_topic || prior.mqtt_topic,
+                    mqtt_gateway_id: packet.mqtt_gateway_id || prior.mqtt_gateway_id,
+                    mqtt_channel: packet.mqtt_channel || prior.mqtt_channel};
+                this._render(); return;
+            }
+        }
         this._packets.unshift(packet);
         // History snapshots and live events can overlap or arrive out of order.
         this._packets.sort((a, b) => this._packetTime(b) - this._packetTime(a));
@@ -100,13 +158,13 @@ class SimplePacketFeed {
         const radioVisible = window.MeshpointRadioViewFilter
             ? this._packets.filter((p) => MeshpointRadioViewFilter.matchesPacket(p, key))
             : this._packets;
-        const visible = radioVisible.filter(p => this._matchesSource(p) && this._matchesColumns(p));
+        const visible = radioVisible.filter(p => this._matchesTransport(p) && this._matchesSource(p) && this._matchesColumns(p));
         this._tbody.replaceChildren();
         for (const packet of visible) {
             this._tbody.appendChild(this._buildRow(packet));
         }
         const countEl = document.getElementById('packet-count');
-        if (countEl) countEl.textContent = (key !== 'all' || this._sourceIds.size || this._columnFilters.size) ? `${visible.length}/${this._packets.length}` : this._count;
+        if (countEl) countEl.textContent = (key !== 'all' || this._transport !== 'all' || this._sourceIds.size || this._columnFilters.size) ? `${visible.length}/${this._packets.length}` : this._count;
     }
 
 
@@ -336,8 +394,8 @@ class SimplePacketFeed {
             ? `${srcShort} <span class="relay-hop">↝ ${this._resolveRelay(relayByte)}</span>`
             : srcShort;
         const sig = packet.signal || {};
-        const rawRssi = sig.rssi != null ? sig.rssi : packet.rssi;
-        const rawSnr = sig.snr != null ? sig.snr : packet.snr;
+        const rawRssi = this.isMqtt(packet) ? null : sig.rssi != null ? sig.rssi : packet.rssi;
+        const rawSnr = this.isMqtt(packet) ? null : sig.snr != null ? sig.snr : packet.snr;
         const rssiVal = this._displayRssi(rawRssi);
         const type = packet.packet_type || '--';
         const protocol = packet.protocol || 'meshtastic';
@@ -347,13 +405,13 @@ class SimplePacketFeed {
             : packet.hop_start > 0
             ? `${packet.hop_start - packet.hop_limit}/${packet.hop_start}`
             : '--';
-        const freqMhz = sig.frequency_mhz || packet.frequency_mhz;
+        const freqMhz = this.isMqtt(packet) ? null : sig.frequency_mhz || packet.frequency_mhz;
         const freq = freqMhz ? Number(freqMhz).toFixed(protocol === 'lorawan' ? 3 : 1) : '--';
-        const sfVal = sig.spreading_factor || packet.spreading_factor;
+        const sfVal = this.isMqtt(packet) ? null : sig.spreading_factor || packet.spreading_factor;
         const sf = sfVal ? `SF${sfVal}` : '--';
         return `
             <td>${time}</td>
-            <td class="protocol-${protocol}">${protocol}</td>
+            <td class="protocol-${protocol}">${protocol}${this.isMqtt(packet) ? ' <span style="color:#36d399;font-size:0.65rem;font-weight:600">MQTT</span>' : ''}</td>
             <td class="td-source">${srcCell}</td>
             <td>${this._shortId(packet.destination_id)}</td>
             <td class="type-${type.replace(/[^a-zA-Z0-9_-]/g, '')}">${type}</td>

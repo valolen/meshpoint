@@ -501,3 +501,31 @@ html, body {
 .packet-row--new { animation: packetFlash 1s ease-out; }
 
 /* Responsive overrides for this file live in css/responsive.css. */
+
+/* Local map node popup: opaque themed surface, compact diagnostic rows. */
+#map .axon-map-popup .leaflet-popup-content-wrapper,
+#map .axon-map-popup .leaflet-popup-tip {
+    background: var(--bg-secondary, #111827);
+    color: var(--text-primary, #e2e8f0);
+    border: 1px solid var(--border, #233049);
+    box-shadow: 0 6px 24px #0008;
+}
+#map .axon-map-popup .leaflet-popup-content-wrapper { border-radius: 9px; }
+#map .axon-map-popup .leaflet-popup-content { margin: 13px 15px; }
+#map .axon-map-popup .leaflet-popup-close-button { color: var(--text-secondary); }
+.axon-node-popup { font: 12px/1.45 var(--font-sans); }
+.anp-head { display:flex; align-items:center; gap:9px; padding-right:8px; }
+.anp-avatar { display:grid; place-items:center; flex:0 0 36px; height:36px; border-radius:6px; background:#18665f; color:#fff; font:600 10px var(--font-mono); overflow:hidden; }
+.anp-identity { min-width:0; }
+.anp-name, .anp-open { border:0; background:none; color:var(--accent-cyan); font:inherit; font-weight:600; cursor:pointer; padding:0; text-align:left; overflow-wrap:anywhere; }
+.anp-name { font-size:13px; }
+.anp-name:hover,.anp-open:hover { text-decoration:underline; }
+.anp-id { color:var(--text-muted); font:10px var(--font-mono); overflow-wrap:anywhere; }
+.anp-meta { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; margin:9px 0; color:var(--text-secondary); font-size:10px; }
+.anp-online { color:var(--accent-green); }
+.anp-offline { color:var(--text-muted); }
+.anp-rows { border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:7px 0; }
+.anp-row { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:2px 0; }
+.anp-key { color:var(--text-secondary); flex-shrink:0; }
+.anp-value { text-align:right; overflow-wrap:anywhere; font-family:var(--font-mono); font-size:11px; }
+.anp-open { display:block; width:100%; text-align:center; margin-top:9px; }

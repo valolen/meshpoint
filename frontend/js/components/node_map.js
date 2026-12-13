@@ -197,6 +197,7 @@ class NodeMap {
             MeshpointRadioViewFilter.noteNodes(nodes);
         }
 
+        const openNodeId = Object.keys(this._markers).find(id => this._markers[id].isPopupOpen?.());
         this.clearFocusLine();
         this._markerGroup.clearLayers();
         this._nodeNames.clearLayers();
@@ -236,6 +237,7 @@ class NodeMap {
             this._hasFitBounds = true;
         }
 
+        if (openNodeId && this._markers[openNodeId]) this._markers[openNodeId].openPopup();
         if (this._topologyVisible) {
             this._loadTopology();
         }
@@ -264,13 +266,7 @@ class NodeMap {
             zIndexOffset: 1000,
         });
 
-        const name = device.device_name || 'Meshpoint';
-        this._deviceMarker.bindPopup(
-            `<strong>${this._esc(name)}</strong><br>` +
-            `Type: Meshpoint<br>` +
-            `Lat: ${device.latitude.toFixed(4)}<br>` +
-            `Lon: ${device.longitude.toFixed(4)}`
-        );
+        this._deviceMarker.bindPopup(() => this._nodePopup(this._lastDevice || device, true), {className:'axon-map-popup',maxWidth:300,minWidth:220});
 
         this._deviceMarker.addTo(this._map);
     }
@@ -299,6 +295,65 @@ class NodeMap {
         layer.addLayer(label);
     }
 
+    setNodePopupActions(actions) {
+        this._popupActions = actions;
+    }
+
+    _nodePopup(n, local = false) {
+        const root = document.createElement('div');
+        root.className = 'axon-node-popup';
+        const add = (parent, tag, cls, value) => {
+            const el = document.createElement(tag);
+            if (cls) el.className = cls;
+            if (value != null) el.textContent = String(value);
+            parent.appendChild(el);
+            return el;
+        };
+        const head = add(root, 'div', 'anp-head');
+        const name = n.long_name || n.name || n.device_name || n.node_id || 'Meshpoint';
+        add(head, 'span', 'anp-avatar', n.short_name || String(name).slice(0,4).toUpperCase());
+        const identity = add(head, 'div', 'anp-identity');
+        const title = add(identity, 'button', 'anp-name', name + ' ›');
+        title.type = 'button';
+        title.title = 'Open node details';
+        const open = event => {
+            event.preventDefault();
+            event.stopPropagation();
+            this._popupActions?.open?.(n, local);
+            this._map.closePopup();
+        };
+        title.addEventListener('click', open);
+        add(identity, 'div', 'anp-id', n.node_id ? ((n.protocol || 'meshtastic') === 'meshtastic' ? '!' + String(n.node_id).replace(/^!/, '') : n.node_id) : 'Local Meshpoint');
+        const meta = add(root, 'div', 'anp-meta');
+        const heard = n.last_heard || n.last_seen;
+        const active = local || window.MeshpointNodeCardsSort.isOnline(heard);
+        add(meta, 'span', active ? 'anp-online' : 'anp-offline', local ? '● Local' : active ? '● Online' : '● Not heard in 2h');
+        const preset = window.ModemPresetLabel?.fromNode(n);
+        add(meta, 'span', '', [local ? 'Meshpoint' : (n.protocol || 'meshtastic'), preset?.name].filter(Boolean).join(' · '));
+        const rows = add(root, 'div', 'anp-rows');
+        const row = (key, value) => {
+            if (value == null || value === '') return;
+            const line = add(rows, 'div', 'anp-row');
+            add(line, 'span', 'anp-key', key);
+            add(line, 'span', 'anp-value', value);
+        };
+        const num = (v, digits, suffix) => v != null && Number.isFinite(Number(v)) ? Number(v).toFixed(digits) + suffix : null;
+        row('Hardware', n.hardware_model != null ? this._popupActions?.hardware?.(n.hardware_model) ?? n.hardware_model : null);
+        row('Role', n.role != null ? this._popupActions?.role?.(n.role) ?? n.role : null);
+        if (!local) {
+            row('Last heard', this._formatRelativeTime(heard));
+            row('RSSI / SNR', [num(n.latest_rssi ?? n.rssi,0,' dBm'),num(n.latest_snr ?? n.snr,1,' dB')].filter(Boolean).join(' / '));
+            row('Hops', n.latest_hops ?? n.hops);
+        }
+        row('Altitude', num(n.altitude,0,' m'));
+        const lat = num(n.latitude,4,''), lon = num(n.longitude,4,'');
+        if (lat != null && lon != null) row('Position', lat + ', ' + lon);
+        const footer = add(root,'button','anp-open','Open node details ›');
+        footer.type = 'button';
+        footer.addEventListener('click', open);
+        return root;
+    }
+
     _addNodeMarker(n) {
         const isMeshtastic = (n.protocol || 'meshtastic') === 'meshtastic';
         const heard = n.last_heard || n.last_seen;
@@ -324,18 +379,7 @@ class NodeMap {
         marker._meshpointKind = 'wrap';
 
         const name = n.long_name || n.name || n.node_id || '--';
-        const rssi = (n.rssi ?? n.latest_rssi) != null
-            ? `${Number(n.rssi ?? n.latest_rssi).toFixed(0)} dBm` : '--';
-        const lastHeard = this._formatRelativeTime(heard);
-        const presetLine = preset ? `Preset: ${preset.name}<br>` : '';
-
-        marker.bindPopup(
-            `<strong>${this._esc(name)}</strong><br>` +
-            `Protocol: ${n.protocol || 'meshtastic'}<br>` +
-            presetLine +
-            `RSSI: ${rssi}<br>` +
-            `Last heard: ${lastHeard}`
-        );
+        marker.bindPopup(() => this._nodePopup(n), {className:'axon-map-popup', maxWidth:300, minWidth:220});
 
         this._markerGroup.addLayer(marker);
         this._markers[n.node_id] = marker;

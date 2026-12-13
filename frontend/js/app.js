@@ -215,6 +215,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         origClose();
     };
 
+    nodeMap.setNodePopupActions({
+        open: (node, local) => {
+            const target = local ? nodeCards._localCard() : node;
+            if (target) nodeDrawer.open(target);
+        },
+        hardware: model => nodeCards._hardwareName(model),
+        role: role => nodeCards._roleName(role),
+    });
+
     packetFeed.setOnFocus(sourceId => {
         if (sourceId) nodeMap.drawFocusLine(sourceId);
         else nodeMap.clearFocusLine();

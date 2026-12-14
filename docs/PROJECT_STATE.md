@@ -1,6 +1,6 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-13. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-14. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
@@ -347,3 +347,13 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 - 4aeda29: raise the Nodes panel alongside the stat counters when the actual dashboard width can accommodate all visible counters, the selected Nodes width and splitter. The map stays below the counters; Packets spans the full width. Existing counter fonts and sizes, saved splitter width and narrow/mobile layout are retained by design. ResizeObserver and font readiness trigger layout recalculation.
 - Owner screenshot confirms the raised layout on a wide desktop: all 11 counters visible and Nodes begins at counter height. Owner accepted this layout. Narrow-window fallback, splitter dragging across the threshold and mobile regression checks remain pending; do not mark those verified.
 - Frontend-only change in frontend/index.html; if necessary revert 4aeda29 specifically, retaining the preceding packet monitor and JSON export work.
+
+## 2026-12-14 — Planned selectable HAL synchronization mode
+- Owner-approved roadmap addition, not implemented. Existing `scripts/patch_hal.sh` supports `--single-sync` and `--dual-sync`; the current reported installation overwrites `/usr/local/lib/libloragw.so`. Verify actual build and Python library-loading paths before implementation.
+- Build/install both compatible HAL variants once, with separate library files (proposed `libloragw-single.so` and `libloragw-dual.so`). Add a Concentrator HAL card under Configuration > Concentrator with Single Sync (standard Meshtastic) / Dual Sync (Meshtastic + passive LoRaWAN), selected library and Save & Restart. Show actual active mode separately from saved selection. No SSH or recompilation for ordinary mode switching.
+- Keep HAL sync mode independent of Multi-SF RX enable, RF0 offset (0/-75 kHz), preamble, mask and individual IF settings. Preserve existing per-device settings; no offset changes authorized. Validate mode-specific compatibility, including Recovery public-sync requirements; do not silently enable incompatible features.
+- Apply only after service restart, verify actual HAL/concentrator startup and automatically restore the previous working library/configuration on failure. Preserve legacy installs and board-specific overrides; do not assume two HAL owners or hot-switch a loaded library. Verify both directions of switching, persistence, rollback, normal LongFast RX/TX, extra RX and passive LoRaWAN/Recovery behavior where applicable. No implementation or hardware tests yet.
+
+## 2026-12-14 — Separate upstream RC testing
+- At KMX415's request in issue #164 (comment 7680069202), AXM3 is temporarily testing upstream `KMX415/meshpoint`, `feat/v0.8.1`, after #189 integration. AXON development remains in `valolen/meshpoint`, `axon-multichannel`. Reception on 869.4625 and 869.5875 MHz and main Meshtastic reception observed; additional listeners intentionally count and discard payloads before shared decoding. No claim of matching the test ping or TX qualification. Results and Send Message visible with TX disabled reported upstream (comment 7691140208).
+- Before installation, owner ran backup command targeting `/root/axon-backup/`: copies of `/usr/local/lib/libloragw.so*`, `/etc/systemd/system/meshpoint.service` and `/etc/systemd/system/meshpoint.service.d/`. This command does not back up local YAML, SQLite or PKI. Verify backup contents and current state before restoration; no restoration authorized yet.

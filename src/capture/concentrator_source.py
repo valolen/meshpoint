@@ -103,6 +103,7 @@ class ConcentratorCaptureSource(CaptureSource):
         self._wrapper.start()
         self._wrapper.set_syncword(self._syncword)
         self._running = True
+        logger.info("AXON HAL ready: %s", "dual" if self._wrapper.multi_sf_public else "single")
         logger.info(
             "Concentrator capture started (syncword=0x%02X)",
             self._syncword,

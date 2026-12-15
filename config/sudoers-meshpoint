@@ -43,3 +43,5 @@ meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/apply_finish.sh
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/launch_restore_finish.sh *
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/restore_finish.sh *
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/post_update.sh
+meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/hal_switch.sh launch single
+meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/hal_switch.sh launch dual

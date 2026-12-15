@@ -284,9 +284,11 @@ systemctl restart gpsd.socket 2>/dev/null || warn "Could not start gpsd.socket"
 # ── 4. Build SX1302 HAL (Gateway only) ─────────────────────────────
 
 if [ "$INSTALL_PLATFORM" = "gateway" ]; then
+HAL_FRESH=0
 if [ -f "/usr/local/lib/libloragw.so" ]; then
     info "libloragw.so already installed, skipping HAL build"
 else
+    HAL_FRESH=1
     info "Cloning SX1302 HAL..."
     rm -rf "$HAL_BUILD_DIR"
     git clone --depth 1 https://github.com/Lora-net/sx1302_hal.git "$HAL_BUILD_DIR"
@@ -537,8 +539,11 @@ fi
 
 HAL_SRC="${HAL_BUILD_DIR}/libloragw/src/loragw_sx1302.c"
 if [ -f "$HAL_SRC" ]; then
-    info "Applying TX sync word patch..."
-    bash "${SCRIPT_DIR}/scripts/patch_hal.sh"
+    if [ "$HAL_FRESH" = 1 ]; then
+        bash "${SCRIPT_DIR}/scripts/hal_variants.sh" provision fresh
+    else
+        bash "${SCRIPT_DIR}/scripts/hal_variants.sh" provision
+    fi
 fi
 
 else

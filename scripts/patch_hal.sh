@@ -39,6 +39,11 @@ if [ "$STAGE_ONLY" = "--stage-only" ]; then
     esac
 fi
 
+if [ "$STAGE_ONLY" != "--stage-only" ] && [ -L "$LIB_DEST" ]; then
+    echo "Managed HAL: use --stage-only and the selector; default library unchanged." >&2
+    exit 2
+fi
+
 info()  { echo "[patch_hal] $*"; }
 fail()  { echo "[patch_hal] ERROR: $*" >&2; exit 1; }
 

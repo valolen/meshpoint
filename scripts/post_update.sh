@@ -78,12 +78,18 @@ if [ -f "$UDEV_FILE_ESP" ] && [ "$(cat "$UDEV_FILE_ESP")" = "$UDEV_RULE_ESP_OLD"
 fi
 
 # ── 4. HAL TX sync word patch (one-time, ~2 minutes if needed) ──────
-if [ -f "$HAL_SRC" ]; then
+if [ -L /usr/local/lib/libloragw.so ]; then
+    info "Managed HAL variants: skipping legacy rebuild"
+elif [ -f "$HAL_SRC" ]; then
     if ! grep -q "PEAK1_POS.*sx1302_tx_sw_peak1" "$HAL_SRC"; then
         info "TX sync word patch needed (this takes ~2 minutes)..."
         bash "${MESHPOINT_DIR}/scripts/patch_hal.sh"
         CHANGED=1
     fi
+fi
+
+if [ -f /usr/local/lib/libloragw.so ]; then
+    bash "$MESHPOINT_DIR/scripts/hal_variants.sh" migrate
 fi
 
 if [ "$CHANGED" -eq 0 ]; then

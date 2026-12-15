@@ -472,9 +472,10 @@
                     <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
                     <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
                     <article class="cfg-card">
-                        <header class="cfg-card__head"><h3 class="cfg-card__title">Concentrator HAL</h3><p class="cfg-card__hint">Separate staged libraries. Switching is not yet enabled.</p></header>
+                        <header class="cfg-card__head"><h3 class="cfg-card__title">Concentrator HAL</h3><p class="cfg-card__hint">Select the sync mode. Changes require a service restart.</p></header>
                         <div class="cfg-row"><div class="cfg-field"><span class="cfg-field__label">Single Sync</span><span id="concentrator-hal-single" class="cfg-field__resolved">Unknown</span></div><div class="cfg-field"><span class="cfg-field__label">Dual Sync</span><span id="concentrator-hal-dual" class="cfg-field__resolved">Unknown</span></div></div>
                         <p class="cfg-card__hint">Library presence does not verify compatibility. Active sync mode is shown above.</p>
+                        <div class="cfg-row"><label class="cfg-field"><span class="cfg-field__label">HAL Sync Mode</span><select id="concentrator-hal-mode" class="cfg-field__input" disabled><option value="single">Single Sync</option><option value="dual">Dual Sync</option></select></label><div class="cfg-card__actions"><button id="concentrator-hal-save" type="button" class="terminal-button terminal-button--primary" disabled>Save &amp; Restart</button></div></div><p id="concentrator-hal-result" role="status"></p>
                     </article>
                     <article id="recovery-panel" class="cfg-card recovery-panel" hidden>
                         <header class="cfg-card__head">

@@ -3,7 +3,36 @@
 const $=id=>document.getElementById("concentrator-"+id);
 const mhz=n=>n==null?"—":(n/1e6).toFixed(4);
 const hex=n=>n==null?"Unknown":"0x"+n.toString(16).toUpperCase().padStart(2,"0");
-let request=null;
+let request=null, switching=false, active=null;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function showHal(d){
+    active=d.active;
+    if(d.selected) $("hal-mode").value=d.selected;
+    $("hal-mode").disabled=switching||!d.switch_available;
+    $("hal-save").disabled=switching||!d.switch_available||$("hal-mode").value===active;
+    $("hal-result").textContent=`Active: ${d.active||"Unknown"} · Selected: ${d.selected||"Legacy"}${d.job?.state?" · "+d.job.state:""}`;
+}
+async function switchHal(){
+    const mode=$("hal-mode").value;
+    if(switching||mode===active||!window.confirm("Switch HAL to "+mode+" and restart Meshpoint?"))return;
+    switching=true; $("hal-mode").disabled=true; $("hal-save").disabled=true;
+    try{
+        const r=await fetch("/api/concentrator/hal-mode?mode="+encodeURIComponent(mode),{method:"POST",credentials:"same-origin"});
+        if(!r.ok){const d=await r.json();throw Error(d.detail||"HTTP "+r.status);}
+        const result=await r.json();
+        if(!result.scheduled)return;
+        for(let i=0;i<150;i++){
+            $("hal-result").textContent="Switching HAL; waiting for concentrator…";
+            await wait(2000);
+            let d;
+            try{const r=await fetch("/api/concentrator/hal-variants",{cache:"no-store",credentials:"same-origin"});if(!r.ok)continue;d=await r.json();}catch(e){continue;}
+            if(d.job?.requested!==mode)continue;
+            if(["applied","rolled_back","rollback_failed","rejected","unchanged"].includes(d.job.state)) {showHal(d);return;}
+        }
+        throw Error("Switch outcome not confirmed; check journalctl -u meshpoint-hal-switch");
+    }catch(e){$("hal-result").textContent=e.message;}
+    finally{switching=false;await refresh();}
+}
 async function refresh(){
     request?.abort();
     const current=new AbortController();request=current;
@@ -46,8 +75,10 @@ async function refresh(){
         try {
             const hal = await fetch("/api/concentrator/hal-variants", {cache:"no-store", credentials:"same-origin", signal:current.signal});
             if (!hal.ok) throw Error("HTTP "+hal.status);
-            const {variants} = await hal.json();
+            const data = await hal.json();
+            const {variants} = data;
             if (current.signal.aborted) return;
+            showHal(data);
             for (const mode of ["single","dual"]) {
                 const variant = variants?.[mode];
                 $("hal-"+mode).textContent = variant ? variant.library+" — "+(variant.present?"Present":"Not installed") : "Unknown";
@@ -57,6 +88,8 @@ async function refresh(){
 }
 window.bindConcentratorChannels=router=>{
     $("refresh").addEventListener("click",refresh);
+    $("hal-mode").addEventListener("change",()=>{$("hal-save").disabled=switching||$("hal-mode").value===active;});
+    $("hal-save").addEventListener("click",switchHal);
     window.bindRecoverySettings?.(router);
     router.onRouteChange(route=>{if(route==="configuration/concentrator")refresh();else request?.abort();});
 };

@@ -459,14 +459,51 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             return {"started": False, "channels": []}
         return wrapper.channel_snapshot()
 
-    @app.get("/api/concentrator/hal-variants", dependencies=protected)
-    async def concentrator_hal_variants():
-        # Presence only: a staged file is not proof of ABI or radio health.
+    def hal_status():
+        import json
+        root = Path("/usr/local/lib")
         variants = {
-            mode: {"library": name, "present": Path("/usr/local/lib", name).is_file()}
+            mode: {"library": name, "present": (root / name).is_file()}
             for mode, name in (("single", "libloragw-single.so"), ("dual", "libloragw-dual.so"))
         }
-        return {"variants": variants, "switch_available": False}
+        selected = next((mode for mode, v in variants.items()
+                         if (root / "libloragw.so").is_symlink()
+                         and (root / "libloragw.so").readlink() == Path(v["library"])), None)
+        wrapper = _get_concentrator_wrapper(pipeline) if pipeline is not None else None
+        snapshot = wrapper.channel_snapshot() if wrapper else {}
+        active = ("dual" if snapshot.get("dual_sync") else "single") if snapshot.get("started") else None
+        try:
+            job = json.loads(Path("/run/meshpoint-hal-switch.json").read_text())
+        except (OSError, ValueError):
+            job = {}
+        return {"variants": variants, "selected": selected, "active": active,
+                "switch_available": bool(selected and active == selected and all(v["present"] for v in variants.values())),
+                "recovery_lora": config.recovery.lora_enabled, "job": job}
+
+    @app.get("/api/concentrator/hal-variants", dependencies=protected)
+    async def concentrator_hal_variants():
+        return hal_status()
+
+    @app.post("/api/concentrator/hal-mode", dependencies=protected)
+    async def switch_concentrator_hal(mode: str):
+        import asyncio
+        import subprocess
+        from fastapi import HTTPException
+        if mode not in ("single", "dual"):
+            raise HTTPException(422, "Invalid HAL mode")
+        status = hal_status()
+        if not status["switch_available"] or status["job"].get("state") == "switching":
+            raise HTTPException(409, "HAL variants unavailable or switch in progress")
+        if mode == "single" and config.recovery.lora_enabled:
+            raise HTTPException(409, "Disable LoRa Recovery before selecting Single Sync")
+        if mode == status["active"]:
+            return {"scheduled": False}
+        result = await asyncio.to_thread(subprocess.run,
+            ["sudo", "-n", "/bin/bash", "/opt/meshpoint/scripts/hal_switch.sh", "launch", mode],
+            capture_output=True, timeout=15, check=False)
+        if result.returncode:
+            raise HTTPException(503, "Unable to schedule HAL switch")
+        return {"scheduled": True}
 
     @app.get("/api/lorawan/frames", dependencies=protected)
     async def lorawan_frames(limit: int = 100):

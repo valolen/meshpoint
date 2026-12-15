@@ -3,18 +3,22 @@
 const $=id=>document.getElementById("concentrator-"+id);
 const mhz=n=>n==null?"—":(n/1e6).toFixed(4);
 const hex=n=>n==null?"Unknown":"0x"+n.toString(16).toUpperCase().padStart(2,"0");
-let request=null, switching=false, active=null;
+let request=null, switching=false, active=null, canSwitch=false;
+const modeLabel=mode=>mode==="single"?"Single Sync":mode==="dual"?"Dual Sync":"Unknown";
+const jobLabel={switching:"Restarting concentrator…",applied:"Mode changed successfully.",rolled_back:"Switch failed. Previous mode restored.",rollback_failed:"Switch and recovery failed. Check service logs.",rejected:"Mode change rejected.",unchanged:"Mode unchanged."};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function showHal(d){
     active=d.active;
+    canSwitch=d.switch_available && d.job?.state!=="switching";
     if(d.selected) $("hal-mode").value=d.selected;
-    $("hal-mode").disabled=switching||!d.switch_available;
-    $("hal-save").disabled=switching||!d.switch_available||$("hal-mode").value===active;
-    $("hal-result").textContent=`Active: ${d.active||"Unknown"} · Selected: ${d.selected||"Legacy"}${d.job?.state?" · "+d.job.state:""}`;
+    $("hal-active").textContent=modeLabel(active);
+    $("hal-mode").disabled=switching||!canSwitch;
+    $("hal-save").disabled=switching||!canSwitch||$("hal-mode").value===active;
+    $("hal-result").textContent=[d.selected && d.selected!==active?"Selected: "+modeLabel(d.selected):"",jobLabel[d.job?.state]||""].filter(Boolean).join(" · ");
 }
 async function switchHal(){
     const mode=$("hal-mode").value;
-    if(switching||mode===active||!window.confirm("Switch HAL to "+mode+" and restart Meshpoint?"))return;
+    if(switching||!canSwitch||mode===active||!window.confirm("Switch to "+modeLabel(mode)+" and restart Meshpoint?"))return;
     switching=true; $("hal-mode").disabled=true; $("hal-save").disabled=true;
     try{
         const r=await fetch("/api/concentrator/hal-mode?mode="+encodeURIComponent(mode),{method:"POST",credentials:"same-origin"});
@@ -30,8 +34,8 @@ async function switchHal(){
             if(["applied","rolled_back","rollback_failed","rejected","unchanged"].includes(d.job.state)) {showHal(d);return;}
         }
         throw Error("Switch outcome not confirmed; check journalctl -u meshpoint-hal-switch");
-    }catch(e){$("hal-result").textContent=e.message;}
-    finally{switching=false;await refresh();}
+    }catch(e){switching=false;await refresh();$("hal-result").textContent=e.message;return;}
+    finally{if(switching){switching=false;await refresh();}}
 }
 async function refresh(){
     request?.abort();
@@ -81,14 +85,14 @@ async function refresh(){
             showHal(data);
             for (const mode of ["single","dual"]) {
                 const variant = variants?.[mode];
-                $("hal-"+mode).textContent = variant ? variant.library+" — "+(variant.present?"Present":"Not installed") : "Unknown";
+                $("hal-"+mode).textContent = variant ? (variant.present?"Available":"Not available") : "Unknown";
             }
-        } catch(e) { if (!current.signal.aborted) for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unavailable"; }
+        } catch(e) { if (!current.signal.aborted) {canSwitch=false;$("hal-mode").disabled=true;$("hal-save").disabled=true;$("hal-active").textContent="Unknown";for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unavailable";} }
     }catch(e){if(!current.signal.aborted){$("status").textContent="Unable to load channels: "+e.message;$("rows").replaceChildren();$("summary").replaceChildren();}}
 }
 window.bindConcentratorChannels=router=>{
     $("refresh").addEventListener("click",refresh);
-    $("hal-mode").addEventListener("change",()=>{$("hal-save").disabled=switching||$("hal-mode").value===active;});
+    $("hal-mode").addEventListener("change",()=>{$("hal-save").disabled=switching||!canSwitch||$("hal-mode").value===active;});
     $("hal-save").addEventListener("click",switchHal);
     window.bindRecoverySettings?.(router);
     router.onRouteChange(route=>{if(route==="configuration/concentrator")refresh();else request?.abort();});

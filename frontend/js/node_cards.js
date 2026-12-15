@@ -286,7 +286,7 @@ class NodeCards {
         try {
             status.textContent = 'Traceroute to ' + target;
             const targetId = document.createElement('span');
-            targetId.style.cssText = 'display:block;font-size:12px;font-weight:400;color:#aab8ca;margin-top:3px';
+            targetId.style.cssText = 'display:inline;font-size:12px;font-weight:400;color:#aab8ca;margin-left:8px;white-space:nowrap';
             targetId.textContent = '!' + norm(destination);
             if (target !== targetId.textContent) status.appendChild(targetId);
             const channelLabel = document.createElement('label');

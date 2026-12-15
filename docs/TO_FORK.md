@@ -48,3 +48,6 @@ External development watchlist and selective integration ledger. This is NOT the
 - javastraat main/upstream-sync a82f732 (Dec 1): active development including traceroute, RF mapping and UI polish.
 
 Review scope: five recently active public forks plus selected upstream branches, not exhaustive enumeration of all forks. Commit descriptions and branch heads reviewed; full diffs and tests not independently audited. No external runtime code imported by this documentation change.
+
+### Selective port — update reconnect (2026-12-15)
+- KMX415/meshpoint [3ec6701b](https://github.com/KMX415/meshpoint/commit/3ec6701b): process boot token, reconnect gating, versioned bookmarked dashboard, targeted tests. Adapted into AXON without merging upstream; existing Live Output and Software/DOCS handling retained. Source implementation only; tests and hardware verification pending.

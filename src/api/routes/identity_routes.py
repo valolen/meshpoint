@@ -21,12 +21,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
 from src.api.auth.auth_service import AuthService
 from src.api.auth.dependencies import optional_auth
 from src.api.auth.jwt_session import ROLE_ADMIN, ROLE_VIEWER, SessionClaims
+from src.api.html_assets import BOOT_TOKEN
 from src.models.device_identity import DeviceIdentity
 
 router = APIRouter(prefix="/api", tags=["identity"])
@@ -112,6 +113,7 @@ class IdentityResponse(BaseModel):
 
 @router.get("/identity", response_model=IdentityResponse)
 async def get_identity(
+    response: Response,
     claims: Optional[SessionClaims] = Depends(optional_auth),
 ) -> IdentityResponse:
     if _identity is None or _auth_service is None:
@@ -134,4 +136,7 @@ async def get_identity(
             "available_sections": _sections_for(claims.role),
         })
 
+    # Same public token as dashboard assets; no device identifiers.
+    response.headers["X-Meshpoint-Boot"] = BOOT_TOKEN
+    response.headers["Cache-Control"] = "no-store"
     return IdentityResponse(**response_kwargs)

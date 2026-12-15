@@ -1,6 +1,6 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-14. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-15. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
@@ -357,3 +357,6 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 ## 2026-12-14 — Separate upstream RC testing
 - At KMX415's request in issue #164 (comment 7680069202), AXM3 is temporarily testing upstream `KMX415/meshpoint`, `feat/v0.8.1`, after #189 integration. AXON development remains in `valolen/meshpoint`, `axon-multichannel`. Reception on 869.4625 and 869.5875 MHz and main Meshtastic reception observed; additional listeners intentionally count and discard payloads before shared decoding. No claim of matching the test ping or TX qualification. Results and Send Message visible with TX disabled reported upstream (comment 7691140208).
 - Before installation, owner ran backup command targeting `/root/axon-backup/`: copies of `/usr/local/lib/libloragw.so*`, `/etc/systemd/system/meshpoint.service` and `/etc/systemd/system/meshpoint.service.d/`. This command does not back up local YAML, SQLite or PKI. Verify backup contents and current state before restoration; no restoration authorized yet.
+
+## 2026-12-15 — Update dashboard reconnect
+- Selectively adapted KMX415 upstream commit [3ec6701b](https://github.com/KMX415/meshpoint/commit/3ec6701b), retaining AXON branch controls, Software/DOCS classification and existing NDJSON Live Output console. The console already existed in AXON source; an early reload while the old service still responded was a plausible explanation for the owner's missing console, not a confirmed browser diagnosis. Apply/rollback now capture the current process boot token and wait for a changed token; identity endpoint supplies a random per-process token with no-store, and /index.html uses the authenticated versioned dashboard route. Legacy rollback without a token is supported as in upstream. Added upstream frontend recovery tests and identity header assertions. Tests and live deployment pending; detached dependency install output is not streamed, and no new HAL switch functionality is included.

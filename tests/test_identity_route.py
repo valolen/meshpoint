@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from src.api.auth import dependencies as auth_deps
 from src.api.auth.auth_service import AuthService
+from src.api.html_assets import BOOT_TOKEN
 from src.api.auth.jwt_session import JwtSessionService
 from src.api.auth.lockout_tracker import LockoutTracker
 from src.api.auth.password_hasher import PasswordHasher
@@ -78,6 +79,8 @@ class TestIdentityEndpoint(unittest.TestCase):
         response = client.get("/api/identity")
         self.assertEqual(response.status_code, 200)
         body = response.json()
+        self.assertEqual(response.headers["X-Meshpoint-Boot"], BOOT_TOKEN)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(body["device_name"], "MeshpointAlpha")
         self.assertEqual(body["firmware_version"], "0.7.3-test")
         self.assertTrue(body["setup_required"])

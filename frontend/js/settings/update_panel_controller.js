@@ -430,6 +430,7 @@ class UpdatePanelController {
         this.applyBtn.disabled = true;
         this.rollbackBtn.disabled = true;
         try {
+            await this.progressView?.rememberServiceBoot();
             const body = await window.UpdateStreamClient.postNdjson(
                 '/api/update/apply/stream',
                 { channel_id: channel.id, custom_branch: customBranch },
@@ -468,6 +469,7 @@ class UpdatePanelController {
         this.rollbackBtn.disabled = true;
         this.applyBtn.disabled = true;
         try {
+            await this.progressView?.rememberServiceBoot();
             const body = await window.UpdateStreamClient.postNdjson(
                 '/api/update/rollback/stream',
                 { sha },
@@ -499,17 +501,20 @@ class UpdatePanelController {
         this.progressView?.complete(body);
         this.logView.render(body);
         if (body.success) {
-            this._setStatus('success', successMessage);
-            const restarted = (body.log || []).some(
+            const restartScheduled = (body.log || []).some(
                 (entry) => entry.step === 'upgrade' && entry.returncode === 0,
             );
-            if (restarted) {
-                await this._loadInstallStatus();
+            if (restartScheduled) {
+                this._setStatus('pending', 'Waiting for the service to restart...');
                 const online = await this.progressView?.waitForServiceRecovery();
                 if (online) {
+                    this._setStatus('success', successMessage);
                     window.setTimeout(() => window.location.reload(), 800);
+                } else {
+                    this._setStatus('error', 'Could not confirm the service restart. Check the update log.');
                 }
             } else {
+                this._setStatus('success', successMessage);
                 await this.refresh();
             }
             this._syncRollbackButton();

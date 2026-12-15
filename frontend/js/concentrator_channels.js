@@ -7,6 +7,7 @@ let request=null;
 async function refresh(){
     request?.abort();
     const current=new AbortController();request=current;
+    for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unknown";
     try {
         const response=await fetch("/api/concentrator/channels",{cache:"no-store",credentials:"same-origin",signal:current.signal});
         if(!response.ok)throw Error("HTTP "+response.status);
@@ -42,6 +43,16 @@ async function refresh(){
             rows.append(row);
         }
         $("rows").replaceChildren(rows);
+        try {
+            const hal = await fetch("/api/concentrator/hal-variants", {cache:"no-store", credentials:"same-origin", signal:current.signal});
+            if (!hal.ok) throw Error("HTTP "+hal.status);
+            const {variants} = await hal.json();
+            if (current.signal.aborted) return;
+            for (const mode of ["single","dual"]) {
+                const variant = variants?.[mode];
+                $("hal-"+mode).textContent = variant ? variant.library+" — "+(variant.present?"Present":"Not installed") : "Unknown";
+            }
+        } catch(e) { if (!current.signal.aborted) for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unavailable"; }
     }catch(e){if(!current.signal.aborted){$("status").textContent="Unable to load channels: "+e.message;$("rows").replaceChildren();$("summary").replaceChildren();}}
 }
 window.bindConcentratorChannels=router=>{

@@ -459,6 +459,15 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             return {"started": False, "channels": []}
         return wrapper.channel_snapshot()
 
+    @app.get("/api/concentrator/hal-variants", dependencies=protected)
+    async def concentrator_hal_variants():
+        # Presence only: a staged file is not proof of ABI or radio health.
+        variants = {
+            mode: {"library": name, "present": Path("/usr/local/lib", name).is_file()}
+            for mode, name in (("single", "libloragw-single.so"), ("dual", "libloragw-dual.so"))
+        }
+        return {"variants": variants, "switch_available": False}
+
     @app.get("/api/lorawan/frames", dependencies=protected)
     async def lorawan_frames(limit: int = 100):
         import json

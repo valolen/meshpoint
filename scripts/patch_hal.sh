@@ -19,6 +19,11 @@ set -euo pipefail
 # --dual-sync: multi-SF LoRaWAN 0x34, single-SF and TX unchanged.
 # --single-sync: restore multi-SF to the original shared sync word.
 AXON_MULTI_SYNC="${1:-}"
+STAGE_ONLY="${2:-}"
+if [ "$#" -gt 2 ] || { [ -n "$STAGE_ONLY" ] && [ "$STAGE_ONLY" != "--stage-only" ]; } || { [ "$STAGE_ONLY" = "--stage-only" ] && [ -z "$AXON_MULTI_SYNC" ]; }; then
+    echo "Usage: $0 [--dual-sync|--single-sync] [--stage-only]" >&2
+    exit 2
+fi
 case "$AXON_MULTI_SYNC" in
     ""|--dual-sync|--single-sync) ;;
     *) echo "Usage: $0 [--dual-sync|--single-sync]" >&2; exit 2 ;;
@@ -27,6 +32,12 @@ esac
 HAL_SRC="/opt/sx1302_hal/libloragw/src/loragw_sx1302.c"
 HAL_DIR="/opt/sx1302_hal"
 LIB_DEST="/usr/local/lib/libloragw.so"
+if [ "$STAGE_ONLY" = "--stage-only" ]; then
+    case "$AXON_MULTI_SYNC" in
+        --single-sync) LIB_DEST="/usr/local/lib/libloragw-single.so" ;;
+        --dual-sync) LIB_DEST="/usr/local/lib/libloragw-dual.so" ;;
+    esac
+fi
 
 info()  { echo "[patch_hal] $*"; }
 fail()  { echo "[patch_hal] ERROR: $*" >&2; exit 1; }
@@ -34,6 +45,9 @@ fail()  { echo "[patch_hal] ERROR: $*" >&2; exit 1; }
 if [ "$(id -u)" -ne 0 ]; then
     fail "Must run as root (sudo)"
 fi
+
+exec 9>/run/lock/axon-hal-build.lock
+flock -x 9
 
 if [ ! -f "$HAL_SRC" ]; then
     fail "HAL source not found at $HAL_SRC. Run install.sh for a fresh build."
@@ -195,7 +209,15 @@ done
 
 gcc -shared -o libloragw/libloragw.so pic_obj/*.o -lrt -lm -lpthread
 
-cp libloragw/libloragw.so "$LIB_DEST"
-ldconfig
-
-info "Done. Restart meshpoint: sudo systemctl restart meshpoint"
+if [ "$STAGE_ONLY" = "--stage-only" ]; then
+    # Publish atomically; never overwrite the loaded/default library.
+    tmp="$(mktemp "${LIB_DEST}.XXXXXX")"
+    trap 'rm -f -- "$tmp"' EXIT
+    install -m 0755 libloragw/libloragw.so "$tmp"
+    mv -Tf -- "$tmp" "$LIB_DEST"
+    info "Staged $LIB_DEST; active library unchanged. No restart required."
+else
+    cp libloragw/libloragw.so "$LIB_DEST"
+    ldconfig
+    info "Done. Restart meshpoint: sudo systemctl restart meshpoint"
+fi

@@ -54,7 +54,7 @@ class PacketDetailModal {
         if (packet.packet_type === 'traceroute' && packet.decrypted && packet.decoded_payload) {
             body.appendChild(this._buildLayer('Route', this._traceRows(packet, opts)));
         }
-        body.appendChild(this._buildLayer('Payload', this._payloadRows(packet)));
+        body.appendChild(this._buildLayer('Payload', this._payloadRows(packet), {collapsible: true}));
         }
         body.appendChild(this._buildLayer('Capture', this._captureRows(packet)));
 
@@ -188,9 +188,9 @@ class PacketDetailModal {
         if (e.key === 'Escape') this.close();
     }
 
-    _buildLayer(label, rows) {
-        const layer = document.createElement('section');
-        layer.className = 'pdm-layer';
+    _buildLayer(label, rows, {collapsible = false} = {}) {
+        const layer = document.createElement(collapsible ? 'details' : 'section');
+        layer.className = 'pdm-layer' + (collapsible ? ' pdm-layer--collapsible' : '');
         const rowsEl = document.createElement('div');
         rowsEl.className = 'pdm-layer__rows';
         for (const row of rows) {
@@ -202,7 +202,14 @@ class PacketDetailModal {
                 rowsEl.appendChild(this._row(row.key, row.val, row.valClass));
             }
         }
-        layer.innerHTML = `<div class="pdm-layer__label">${this._esc(label)}</div>`;
+        if (collapsible) {
+            const summary = document.createElement('summary');
+            summary.className = 'pdm-layer__label';
+            summary.textContent = label;
+            layer.appendChild(summary);
+        } else {
+            layer.innerHTML = `<div class="pdm-layer__label">${this._esc(label)}</div>`;
+        }
         layer.appendChild(rowsEl);
         return layer;
     }

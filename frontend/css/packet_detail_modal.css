@@ -176,3 +176,13 @@
     font-size: 0.72rem;
     color: var(--text-secondary, #8b9aab);
 }
+
+/* Payload is optional detail; keep the native disclosure keyboard accessible. */
+.pdm-layer--collapsible { display: block; }
+.pdm-layer--collapsible > summary { cursor: pointer; }
+.pdm-layer--collapsible:not([open]) > .pdm-layer__rows { display: none; }
+.pdm-layer--collapsible[open] > .pdm-layer__rows { margin-top: 0.5rem; margin-left: 8.25rem; }
+.pdm-layer--collapsible > summary:focus-visible { outline: 1px solid var(--accent-cyan, #06b6d4); outline-offset: 3px; }
+@media (max-width: 520px) {
+    .pdm-layer--collapsible[open] > .pdm-layer__rows { margin-left: 0; }
+}

@@ -9,10 +9,10 @@ function setupRows(){
     for(let i=0;i<3;i++){
         const row=document.createElement("tr");row.className="ch-table__row";
         const idx=row.insertCell();idx.className="ch-table__idx";idx.textContent=i+1;
-        for(const [suffix,caption,max] of [["id","Node ID",9],["key","Public Key (base64)",44]]){
+        for(const [suffix,caption,max] of [["name","Name",48],["id","Node ID",9],["key","Public Key (base64)",44]]){
             const input=document.createElement("input");input.id="recovery-"+suffix+"-"+i;
             input.className="ch-table__name-input";input.setAttribute("aria-label","Admin "+(i+1)+" "+caption);
-            input.placeholder=suffix==="id"?"!xxxxxxxx":"Base64 public key";
+            input.placeholder=suffix==="name"?"Optional name":suffix==="id"?"!xxxxxxxx":"Base64 public key";
             input.maxLength=max;input.autocomplete="off";input.spellcheck=false;row.insertCell().append(input);
         }
         $("admins").append(row);
@@ -35,6 +35,7 @@ async function load(){
         $("lora").closest("label").title=$("lora").disabled?"Requires Dual Sync mode":"";
         $("root").value=s.mqtt_topic_root;$("preferred").value=s.preferred_transport;
         for(let i=0;i<3;i++){
+            $("name-"+i).value=s.administrators[i]?.name||"";
             $("id-"+i).value=s.administrators[i]?.node_id||"";
             $("key-"+i).value=s.administrators[i]?.public_key||"";
         }
@@ -48,10 +49,10 @@ async function save(e){
     e.preventDefault();if(busy||!active)return;
     const administrators=[];
     for(let i=0;i<3;i++){
-        const node_id=$("id-"+i).value.trim(),public_key=$("key-"+i).value.trim();
-        if(!node_id&&!public_key)continue;
+        const name=$("name-"+i).value.trim(),node_id=$("id-"+i).value.trim(),public_key=$("key-"+i).value.trim();
+        if(!name&&!node_id&&!public_key)continue;
         if(!node_id||!public_key){$("status").textContent="Both Node ID and Public Key are required for each administrator.";return;}
-        administrators.push({node_id,public_key});
+        administrators.push({name,node_id,public_key});
     }
     const settings={lora_enabled:$("lora").checked,mqtt_enabled:$("mqtt").checked,if_chain:4,
         mqtt_topic_root:$("root").value.trim(),preferred_transport:$("preferred").value,administrators};

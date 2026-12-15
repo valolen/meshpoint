@@ -8,8 +8,17 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_
 
 class RecoveryAdministrator(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    name: StrictStr = Field(default="", max_length=48)
     node_id: StrictStr = Field(max_length=9)
     public_key: StrictStr = Field(max_length=44)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        value = value.strip()
+        if value and not value.isprintable():
+            raise ValueError("Administrator name must be printable single-line text")
+        return value
 
     @field_validator("node_id")
     @classmethod

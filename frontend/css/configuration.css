@@ -716,3 +716,7 @@ select.cfg-field__input option:checked {
 .r-card--hidden-node {
     display: none !important;
 }
+
+/* Recovery administrator aliases are local display metadata. */
+.recovery-admin-table { table-layout: fixed; min-width: 650px; }
+.recovery-admin-table .ch-table__name-input { width: 100%; min-width: 0; box-sizing: border-box; }

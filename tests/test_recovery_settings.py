@@ -30,3 +30,22 @@ def test_invalid_keys_and_id():
     for changes in ({"node_id":"!ffffffff"},{"public_key":"bad"},{"public_key":base64.b64encode(bytes(32)).decode()}):
         with pytest.raises(ValidationError):
             RecoverySettings(administrators=[dict(admin(1), **changes)])
+
+
+def test_optional_administrator_name_round_trip():
+    peer = admin(1)
+    assert RecoverySettings(administrators=[peer]).administrators[0].name == ""
+    settings = RecoverySettings(administrators=[dict(peer, name=" AXM1 ")])
+    assert settings.administrators[0].name == "AXM1"
+    assert RecoverySettings.model_validate(settings.model_dump()) == settings
+    assert settings.administrators[0].node_id == peer["node_id"]
+    assert settings.administrators[0].public_key == peer["public_key"]
+    for name in ("bad\nname", "a" * 49):
+        with pytest.raises(ValidationError):
+            RecoverySettings(administrators=[dict(peer, name=name)])
+
+
+def test_names_do_not_change_pair_uniqueness():
+    peer = admin(1)
+    with pytest.raises(ValidationError):
+        RecoverySettings(administrators=[dict(peer, name="AXM1"), dict(peer, name="Other")])

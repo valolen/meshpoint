@@ -9,12 +9,12 @@ const jobLabel={switching:"Restarting concentrator…",applied:"Mode changed suc
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function showHal(d){
     active=d.active;
-    canSwitch=d.switch_available && d.job?.state!=="switching";
+    canSwitch=d.switch_available && !d.recovery_lora && d.job?.state!=="switching";
     if(d.selected) $("hal-mode").value=d.selected;
     $("hal-active").textContent=modeLabel(active);
     $("hal-mode").disabled=switching||!canSwitch;
     $("hal-save").disabled=switching||!canSwitch||$("hal-mode").value===active;
-    $("hal-result").textContent=[d.selected && d.selected!==active?"Selected: "+modeLabel(d.selected):"",jobLabel[d.job?.state]||""].filter(Boolean).join(" · ");
+    $("hal-result").textContent=[d.selected && d.selected!==active?"Selected: "+modeLabel(d.selected):"",d.recovery_lora?"Disable LoRa Recovery to change Sync Mode.":jobLabel[d.job?.state]||""].filter(Boolean).join(" · ");
 }
 async function switchHal(){
     const mode=$("hal-mode").value;
@@ -35,7 +35,7 @@ async function switchHal(){
         }
         throw Error("Switch outcome not confirmed; check journalctl -u meshpoint-hal-switch");
     }catch(e){switching=false;await refresh();$("hal-result").textContent=e.message;return;}
-    finally{if(switching){switching=false;await refresh();}}
+    finally{if(switching){switching=false;await refresh();}window.dispatchEvent(new Event("hal-mode-refreshed"));}
 }
 async function refresh(){
     request?.abort();
@@ -94,6 +94,7 @@ window.bindConcentratorChannels=router=>{
     $("refresh").addEventListener("click",refresh);
     $("hal-mode").addEventListener("change",()=>{$("hal-save").disabled=switching||!canSwitch||$("hal-mode").value===active;});
     $("hal-save").addEventListener("click",switchHal);
+    window.addEventListener("recovery-settings-saved",refresh);
     window.bindRecoverySettings?.(router);
     router.onRouteChange(route=>{if(route==="configuration/concentrator")refresh();else request?.abort();});
 };

@@ -31,12 +31,14 @@ async function load(){
         const s=d.settings;
         $("identity").textContent="Local identity: "+(d.local_node_id||"Unavailable")+" · Meshtastic PKI: "+(d.pki_available?"Available":"Unavailable");
         $("lora").checked=s.lora_enabled;$("mqtt").checked=s.mqtt_enabled;syncToggles();
+        $("lora").disabled=!d.dual_sync_available&&!s.lora_enabled;
+        $("lora").closest("label").title=$("lora").disabled?"Requires Dual Sync mode":"";
         $("root").value=s.mqtt_topic_root;$("preferred").value=s.preferred_transport;
         for(let i=0;i<3;i++){
             $("id-"+i).value=s.administrators[i]?.node_id||"";
             $("key-"+i).value=s.administrators[i]?.public_key||"";
         }
-        $("status").textContent=s.administrators.length+" / 3 administrators configured. "+(d.runtime_available?"LoRa PING / STATUS ready.":d.runtime_reason||"Transport inactive.");
+        $("status").textContent=s.administrators.length+" / 3 administrators configured. "+(d.runtime_available?"LoRa PING / STATUS ready.":!d.dual_sync_available&&!s.lora_enabled?"LoRa Recovery requires Dual Sync mode.":d.runtime_reason||"Transport inactive.");
         $("target").disabled=$("command").disabled=$("send").disabled=!d.runtime_available;
         if (!$("target").value) $("target").value=s.administrators[0]?.node_id||"";
         $("fields").disabled=false;
@@ -58,6 +60,7 @@ async function save(e){
         const res=await fetch("/api/config/recovery",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(settings)});
         if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(typeof d.detail==="string"?d.detail:"Invalid recovery settings (HTTP "+res.status+")");}
         await load();
+        window.dispatchEvent(new Event("recovery-settings-saved"));
     }catch(e){$("status").textContent="Save failed: "+e.message;}
     finally{busy=false;if(active)$("fields").disabled=false;}
 }
@@ -78,6 +81,7 @@ async function ping(){
 }
 window.bindRecoverySettings=router=>{
     $("send").addEventListener("click",ping);
+    window.addEventListener("hal-mode-refreshed",()=>{if(active&&!busy)load();});
     setupRows();$("form").addEventListener("submit",save);
     router.onRouteChange(route=>{active=route==="configuration/concentrator";if(active&&!busy)load();else request?.abort();});
 };

@@ -953,6 +953,14 @@ async def update_channel_mqtt(
 from src.recovery_settings import RecoverySettings
 
 
+def _recovery_dual_sync_available():
+    wrapper = getattr(_recovery_runtime, "wrapper", None)
+    if wrapper is None:
+        return False
+    snap = wrapper.channel_snapshot()
+    return bool(snap.get("started") and snap.get("dual_sync"))
+
+
 @router.get("/recovery")
 async def get_recovery_settings(claims: SessionClaims = Depends(require_admin)):
     if _config is None:
@@ -966,6 +974,7 @@ async def get_recovery_settings(claims: SessionClaims = Depends(require_admin)):
     node_id = getattr(_tx_service, "source_node_id", None)
     return {
         "settings": settings.model_dump(),
+        "dual_sync_available": _recovery_dual_sync_available(),
         "runtime_available": bool(_recovery_runtime and not _recovery_runtime.readiness()),
         "runtime_reason": _recovery_runtime.readiness() if _recovery_runtime else "Runtime unavailable",
         "local_node_id": f"!{node_id:08x}" if node_id else None,
@@ -982,6 +991,8 @@ async def update_recovery_settings(
     if _config is None:
         raise HTTPException(503, "Config not loaded")
     from src.config import RecoveryConfig
+    if req.lora_enabled and not _config.recovery.lora_enabled and not _recovery_dual_sync_available():
+        raise HTTPException(409, "LoRa Recovery requires Dual Sync mode")
     updates = req.model_dump()
     with audit.timed_action(user=claims.subject, action="config.recovery",
                             params={"administrator_count": len(req.administrators)}):

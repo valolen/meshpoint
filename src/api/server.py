@@ -492,10 +492,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         if mode not in ("single", "dual"):
             raise HTTPException(422, "Invalid HAL mode")
         status = hal_status()
+        if config.recovery.lora_enabled:
+            raise HTTPException(409, "Disable LoRa Recovery before changing Sync Mode")
         if not status["switch_available"] or status["job"].get("state") == "switching":
             raise HTTPException(409, "HAL variants unavailable or switch in progress")
-        if mode == "single" and config.recovery.lora_enabled:
-            raise HTTPException(409, "Disable LoRa Recovery before selecting Single Sync")
         if mode == status["active"]:
             return {"scheduled": False}
         result = await asyncio.to_thread(subprocess.run,

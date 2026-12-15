@@ -73,6 +73,8 @@ Living register of defects, missing functionality and compatibility gaps discove
 
 - 2026-12-15: AXM2 staged variants and marker checks passed; Live Output owner accepted. Two-file symlink selector and restart/rollback worker source implemented; actual RF startup, switch both ways, rollback, fresh installer and authorization tests pending.
 
+- AXM2 false rollback diagnosed from startup logs: TX-gain startup bypassed ready marker. Shared startup marker and worker diagnostics implemented; repeat test and intentional failure rollback pending.
+
 ### AXON-011 — System Recovery over LoRa and MQTT
 - Status: settings preview (1532850, 822e912, 2de2a51), both preferences default OFF, command console disabled. Mutual admin pairs persisted on AXM2/AXU1. Offline protocol 7d67b95: all eight settings/protocol tests passed on AXM2. Receive-only ingress isolates AXR1 from LoRaWAN, diagnostic authentication only; no live TX or execution. Nine focused settings/protocol/ingress tests passed on AXM2. TX-only HAL selector and persistent airtime reservation added as isolated infrastructure; new tests and actual C build pending. No active public-sync TX caller.
 - Agreed: reuse existing Meshtastic PKI, maximum three manually entered strict Node ID + public key pairs; validate private-key possession, bind identities to authenticated packets, domain separation, durable replay protection and audit. No arbitrary shell, no response to unauthorized traffic.

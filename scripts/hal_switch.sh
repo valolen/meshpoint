@@ -19,6 +19,7 @@ state() {
     printf '{"state":"%s","requested":"%s"}\n' "$1" "$mode" > "$tmp"
     chmod 644 "$tmp"
     mv -Tf "$tmp" "$STATE"
+    echo "[hal-switch] requested=$mode state=$1"
 }
 link_mode() {
     local tmp
@@ -35,10 +36,12 @@ health() {
            systemctl is-active --quiet meshpoint &&
            journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$invocation" |
              grep -F "AXON HAL ready: $expected" >/dev/null; then
+            echo "[hal-switch] confirmed $expected in invocation $invocation"
             return 0
         fi
         sleep 2
     done
+    echo "[hal-switch] startup confirmation timed out for $expected" >&2
     return 1
 }
 state switching

@@ -285,6 +285,10 @@ class NodeCards {
         const target = node?.display_name || node?.long_name || node?.short_name || '!' + norm(destination);
         try {
             status.textContent = 'Traceroute to ' + target;
+            const targetId = document.createElement('span');
+            targetId.style.cssText = 'display:block;font-size:12px;font-weight:400;color:#aab8ca;margin-top:3px';
+            targetId.textContent = '!' + norm(destination);
+            if (target !== targetId.textContent) status.appendChild(targetId);
             const channelLabel = document.createElement('label');
             channelLabel.textContent = 'Channel ';
             const channel = document.createElement('select');

@@ -85,12 +85,13 @@ class RadioSettings {
                         <details class="r-card r-concentrator-diagnostics">
                             <summary><span class="r-card__title">Concentrator diagnostics</span><span class="r-card__subtitle" id="concentrator-overview"></span></summary>
                             <div class="lorawan-monitor r-concentrator-body">
-                                <div class="lorawan-controls"><button type="button" id="concentrator-refresh">Refresh</button></div>
-                                <p>Read-only snapshot of the accepted HAL configuration. Not a hardware register readback.</p>
-                                <div id="concentrator-status" role="status">Not loaded yet.</div>
+                                <div class="r-concentrator-toolbar">
+                                    <div id="concentrator-status" role="status">Not loaded yet.</div>
+                                    <button type="button" id="concentrator-refresh">Refresh</button>
+                                </div>
                                 <div class="cards" id="concentrator-summary"></div>
                                 <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
-                                <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
+                                <p class="r-concentrator-note">Read-only HAL snapshot, not register readback. Multi-SF public sync is passive; default values are not register-verified unless explicitly configured.</p>
                             </div>
                         </details>
                     </div>

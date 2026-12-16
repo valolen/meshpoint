@@ -187,7 +187,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         },
     });
 
-    const nodeCards = new NodeCards('node-list', (node) => nodeDrawer.open(node), {
+    const openNodeDrawer = node => { if (node) return nodeDrawer.open(node); };
+    const nodeCards = new NodeCards('node-list', openNodeDrawer, {
         onSendMessage: node => _openMessagingForNode(node),
         onViewOnMap: node => {
             if (node.has_position && node.latitude != null && node.longitude != null) {
@@ -218,10 +219,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     nodeMap.setNodePopupActions({
         open: (node, local) => {
             const target = local ? nodeCards._localCard() : node;
-            if (target) nodeDrawer.open(target);
+            openNodeDrawer(target);
         },
         hardware: model => nodeCards._hardwareName(model),
         role: role => nodeCards._roleName(role),
+    });
+
+    window.PacketDetailModal.setNodeNavigation({
+        resolve: (id, protocol) => nodeCards._findNavigationNode(id, protocol),
+        open: openNodeDrawer,
     });
 
     packetFeed.setOnFocus(sourceId => {

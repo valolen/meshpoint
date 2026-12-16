@@ -11,6 +11,7 @@ class NodeDrawer {
         this._traceOptions = options.traceOptions || (() => ({}));
         this._onViewOnMap = options.onViewOnMap || null;
         this._currentNode = null;
+        this._openRequest = 0;
         this._sections = {};
         this._metricsChart = null;
         this._metricsHours = 24;
@@ -21,6 +22,11 @@ class NodeDrawer {
     }
 
     async open(node) {
+        const request = ++this._openRequest;
+        if (this._metricsChart) {
+            this._metricsChart.destroy();
+            this._metricsChart = null;
+        }
         this._currentNode = node;
         this._metricsHours = 24;
         this._renderSkeleton(node);
@@ -31,6 +37,7 @@ class NodeDrawer {
             this._fetchMetricsHistory(node.node_id, this._metricsHours),
         ]);
 
+        if (request !== this._openRequest) return;
         const merged = { ...node, ...detail };
         merged._metricsHistory = metrics;
         if (metrics.telemetry && metrics.telemetry.length > 0) {
@@ -41,6 +48,7 @@ class NodeDrawer {
     }
 
     close() {
+        ++this._openRequest;
         if (this._metricsChart) {
             this._metricsChart.destroy();
             this._metricsChart = null;
@@ -405,7 +413,9 @@ class NodeDrawer {
             }
         });
 
+        const request = this._openRequest;
         const metrics = await this._fetchMetricsHistory(nodeId, hours);
+        if (request !== this._openRequest || this._metricsHours !== hours) return;
         if (this._currentNode) {
             this._currentNode._metricsHistory = metrics;
             this._currentNode._telemetryHistory = (metrics.telemetry || []).slice().reverse();

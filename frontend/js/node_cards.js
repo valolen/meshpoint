@@ -192,6 +192,19 @@ class NodeCards {
         this._render();
     }
 
+    // Exact, protocol-scoped IDs only; never resolve a relay byte or nickname.
+    _findNavigationNode(id, protocol = 'meshtastic') {
+        const norm = value => String(value ?? '').replace(/^!/, '').toLowerCase();
+        const key = norm(id);
+        if (protocol === 'meshtastic') {
+            if (!/^[0-9a-f]{8}$/.test(key) || key === 'ffffffff' || key === '00000000') return null;
+            if (key === this._localNodeId) return this._localCard();
+        } else if (protocol === 'meshcore') {
+            if (!/^mc:[0-9a-f]+$/.test(key)) return null;
+        } else return null;
+        return this._nodes.find(n => (n.protocol || 'meshtastic') === protocol && norm(n.node_id) === key) || null;
+    }
+
     _localCard() {
         if (!this._localNodeId) return null;
         const existing = this._nodes.find(n => this._isLocal(n));

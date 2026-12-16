@@ -10,6 +10,27 @@ class PacketDetailModal {
         this._onKeyDown = this._onKeyDown.bind(this);
     }
 
+    // Shared by the feed singleton and the per-traceroute modal instances.
+    setNodeNavigation(navigation) {
+        PacketDetailModal._nodeNavigation = navigation;
+    }
+
+    _nodeLinkId(id, protocol) {
+        if (id == null) return null;
+        const value = String(id);
+        const navigation = PacketDetailModal._nodeNavigation;
+        return navigation?.resolve(value, protocol || 'meshtastic') ? value : null;
+    }
+
+    _navigateNode(id, protocol) {
+        const navigation = PacketDetailModal._nodeNavigation;
+        const node = navigation?.resolve(id, protocol || 'meshtastic');
+        if (!node) return false;
+        this.close();
+        navigation.open(node);
+        return true;
+    }
+
     /**
      * @param {object} packet — WebSocket packet payload
      * @param {{ formatNodeId?: function, onClose?: function, selectedRow?: HTMLElement }} opts
@@ -31,7 +52,11 @@ class PacketDetailModal {
 
         const modal = document.createElement('div');
         modal.className = 'pdm-modal';
-        modal.addEventListener('click', (e) => e.stopPropagation());
+        modal.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const link = e.target.closest?.('[data-pdm-node-id]');
+            if (link) this._navigateNode(link.dataset.pdmNodeId, packet.protocol);
+        });
 
         const timeLabel = this._formatTime(packet);
         modal.innerHTML = `
@@ -199,7 +224,7 @@ class PacketDetailModal {
             } else if (row.expandable) {
                 rowsEl.appendChild(this._expandableBlock(row.key, row.full, row.previewLen));
             } else {
-                rowsEl.appendChild(this._row(row.key, row.val, row.valClass));
+                rowsEl.appendChild(this._row(row.key, row.val, row.valClass, row.nodeId));
             }
         }
         if (collapsible) {
@@ -214,13 +239,16 @@ class PacketDetailModal {
         return layer;
     }
 
-    _row(key, val, valClass) {
+    _row(key, val, valClass, nodeId) {
         const row = document.createElement('div');
         row.className = 'pdm-row';
         const cls = valClass ? ` pdm-row__val--${valClass}` : '';
+        const value = nodeId != null
+            ? `<button type="button" class="pdm-row__val${cls} pdm-node-link" data-pdm-node-id="${this._esc(nodeId)}">${this._esc(val)}</button>`
+            : `<span class="pdm-row__val${cls}">${this._esc(val)}</span>`;
         row.innerHTML = `
             <span class="pdm-row__key">${this._esc(key)}:</span>
-            <span class="pdm-row__val${cls}">${this._esc(val)}</span>
+            ${value}
         `;
         return row;
     }
@@ -270,7 +298,13 @@ class PacketDetailModal {
         const render = (label, nodes, snrs, mqttLinks = {}) => {
             const reverse = label.startsWith('Return');
             const parts = [];
-            const nodeChip = n => '<span title="' + this._esc(fmt(n) + ' · !' + id(n)) + '" style="display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:0 7px;border:1px solid #40556c;border-radius:4px;background:rgba(100,130,160,.12);white-space:nowrap;font-size:11px">' + this._esc(id(n) === 'ffffffff' ? 'Unknown' : (opts.shortNodeId?.(id(n)) || id(n).slice(-4))) + '</span>';
+            const nodeChip = n => {
+                const nodeId = id(n);
+                const linkId = this._nodeLinkId(nodeId, packet.protocol);
+                const tag = linkId != null ? 'button' : 'span';
+                const attrs = linkId != null ? ' type="button" class="pdm-node-link pdm-node-link--chip" data-pdm-node-id="' + this._esc(linkId) + '"' : '';
+                return '<' + tag + attrs + ' title="' + this._esc(fmt(n) + ' · !' + nodeId) + '" style="display:inline-flex;align-items:center;justify-content:center;min-height:28px;padding:0 7px;border:1px solid #40556c;border-radius:4px;background:rgba(100,130,160,.12);white-space:nowrap;font-size:11px">' + this._esc(nodeId === 'ffffffff' ? 'Unknown' : (opts.shortNodeId?.(nodeId) || nodeId.slice(-4))) + '</' + tag + '>';
+            };
             const link = (v, index) => {
                 const transport = mqttLinks[index];
                 const known = Number.isFinite(v) && v !== -128;
@@ -307,7 +341,10 @@ class PacketDetailModal {
             if (mqttCapture) rows.push({key:'Transport', val:'MQTT received; gateway links inferred from reported route'});
         } else {
             render('Request (observed so far)', [packet.source_id, ...route], p.snr_towards || []);
-            rows.push({key:'Target', val:fmt(packet.destination_id)});
+            const target = {key:'Target', val:fmt(packet.destination_id)};
+            const targetId = this._nodeLinkId(id(packet.destination_id), packet.protocol);
+            if (targetId != null) target.nodeId = targetId;
+            rows.push(target);
         }
         if (opts.elapsedMs != null) rows.push({key:'Elapsed',val:(opts.elapsedMs / 1000).toFixed(1) + ' s (includes polling)'});
         return rows;
@@ -373,6 +410,11 @@ class PacketDetailModal {
             { key: 'Hops', val: hopLabel },
             { key: 'Want ACK', val: packet.want_ack ? 'Yes' : 'No' },
         ];
+
+        for (const [index, raw] of [packet.source_id, packet.destination_id].entries()) {
+            const nodeId = this._nodeLinkId(raw, packet.protocol);
+            if (nodeId != null) rows[index].nodeId = nodeId;
+        }
 
         if (packet.channel_hash != null && packet.channel_hash !== 0) {
             rows.push({
@@ -548,9 +590,9 @@ class PacketDetailModal {
     }
 
     _esc(str) {
-        const el = document.createElement('span');
-        el.textContent = str == null ? '' : String(str);
-        return el.innerHTML;
+        return String(str ?? '').replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[c]);
     }
 }
 

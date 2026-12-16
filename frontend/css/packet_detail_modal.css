@@ -186,3 +186,23 @@
 @media (max-width: 520px) {
     .pdm-layer--collapsible[open] > .pdm-layer__rows { margin-left: 0; }
 }
+
+/* Exact known node IDs open the same drawer as a map node. */
+.pdm-node-link {
+    appearance: none;
+    border: 0;
+    background: none;
+    color: var(--accent-cyan, #06b6d4);
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.pdm-node-link.pdm-row__val { font-family: var(--font-mono); font-size: 0.74rem; }
+.pdm-node-link--chip { font-family: var(--font-mono); }
+.pdm-node-link:hover { color: var(--text-primary, #e8edf2); }
+.pdm-node-link:focus-visible { outline: 1px solid var(--accent-cyan, #06b6d4); outline-offset: 2px; }

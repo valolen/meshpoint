@@ -531,3 +531,41 @@
 @media (max-width: 600px) {
     .r-concentrator-diagnostics .lorawan-monitor .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Adapt to the width of the actual Radio workspace, not the browser viewport.
+   Keep the familiar single-column order when the workspace is narrow. */
+#radio-panel {
+    width: 100%;
+    min-width: 0;
+    container-type: inline-size;
+}
+.r-radio-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+.r-radio-column { display: contents; }
+.r-radio-layout .r-card-row--hero { order: 0; }
+.r-radio-layout #r-card-config { order: 1; }
+.r-radio-layout #r-card-concentrator { order: 2; }
+.r-radio-layout #r-card-nodeinfo { order: 3; }
+.r-radio-layout #r-card-channels { order: 4; }
+.r-radio-layout #r-card-companion { order: 5; }
+@container (min-width: 1240px) {
+    .r-stage { max-width: 1760px; }
+    .r-radio-layout {
+        display: grid;
+        grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+        align-items: start;
+    }
+    .r-radio-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+    }
+    .r-radio-column .r-card-row--hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+    .r-radio-column--status .duty-gauge { max-width: 220px; }
+    .r-radio-column--radio > * { min-width: 0; }
+}

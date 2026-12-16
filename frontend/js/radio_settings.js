@@ -75,29 +75,35 @@ class RadioSettings {
                         </div>
                     </div>
 
-                    <div class="r-card-row r-card-row--hero">
-                        <div id="r-card-status"></div>
-                        <div id="r-card-identity"></div>
-                    </div>
-                    <div id="r-card-config"></div>
-                    <!-- Placement inspired by KMX415's upstream diagnostics in #217. -->
-                    <div id="r-card-concentrator" hidden>
-                        <details class="r-card r-concentrator-diagnostics">
-                            <summary><span class="r-card__title">Concentrator diagnostics</span><span class="r-card__subtitle" id="concentrator-overview"></span></summary>
-                            <div class="lorawan-monitor r-concentrator-body">
-                                <div class="r-concentrator-toolbar">
-                                    <div id="concentrator-status" role="status">Not loaded yet.</div>
-                                    <button type="button" id="concentrator-refresh">Refresh</button>
-                                </div>
-                                <div class="cards" id="concentrator-summary"></div>
-                                <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
-                                <p class="r-concentrator-note">Read-only HAL snapshot, not register readback. Multi-SF public sync is passive; default values are not register-verified unless explicitly configured.</p>
+                    <div class="r-radio-layout">
+                        <div class="r-radio-column r-radio-column--status">
+                            <div class="r-card-row r-card-row--hero">
+                                <div id="r-card-status"></div>
+                                <div id="r-card-identity"></div>
                             </div>
-                        </details>
+                            <div id="r-card-nodeinfo"></div>
+                            <div id="r-card-companion"></div>
+                        </div>
+                        <div class="r-radio-column r-radio-column--radio">
+                            <div id="r-card-config"></div>
+                            <!-- Placement inspired by KMX415's upstream diagnostics in #217. -->
+                            <div id="r-card-concentrator" hidden>
+                                <details class="r-card r-concentrator-diagnostics">
+                                    <summary><span class="r-card__title">Concentrator diagnostics</span><span class="r-card__subtitle" id="concentrator-overview"></span></summary>
+                                    <div class="lorawan-monitor r-concentrator-body">
+                                        <div class="r-concentrator-toolbar">
+                                            <div id="concentrator-status" role="status">Not loaded yet.</div>
+                                            <button type="button" id="concentrator-refresh">Refresh</button>
+                                        </div>
+                                        <div class="cards" id="concentrator-summary"></div>
+                                        <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
+                                        <p class="r-concentrator-note">Read-only HAL snapshot, not register readback. Multi-SF public sync is passive; default values are not register-verified unless explicitly configured.</p>
+                                    </div>
+                                </details>
+                            </div>
+                            <div id="r-card-channels"></div>
+                        </div>
                     </div>
-                    <div id="r-card-nodeinfo"></div>
-                    <div id="r-card-channels"></div>
-                    <div id="r-card-companion"></div>
 
                     <div class="r-console-foot">
                         <span class="r-console-foot__hint">

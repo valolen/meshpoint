@@ -79,3 +79,14 @@ test('HAL and Recovery controls load independently of diagnostic failure', async
     await s.window.refreshConcentratorDiagnostics({});
     assert.equal(s.calls.length,3);
 });
+
+test('wide Radio layout groups status and radio details independently without duplicating cards', () => {
+    const css = fs.readFileSync(path.join(root, 'frontend/css/radio.css'), 'utf8');
+    assert.match(radio, /r-radio-column--status[^]*?id="r-card-status"[^]*?id="r-card-identity"[^]*?id="r-card-nodeinfo"[^]*?id="r-card-companion"[^]*?r-radio-column--radio[^]*?id="r-card-config"[^]*?id="r-card-concentrator"[^]*?id="r-card-channels"/);
+    for(const id of ['status','identity','config','concentrator','nodeinfo','channels','companion']) {
+        assert.equal(radio.split('id="r-card-'+id+'"').length,2);
+    }
+    assert.match(css, /@container \(min-width: 1240px\)/);
+    assert.match(css, /grid-template-columns: minmax\(320px, 1fr\) minmax\(0, 2fr\)/);
+    assert.match(css, /\.r-radio-column \{ display: contents; \}/);
+});

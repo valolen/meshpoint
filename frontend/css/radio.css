@@ -496,3 +496,13 @@
     .r-card__header { flex-wrap: wrap; row-gap: 0.4rem; }
     .r-card__actions { flex-wrap: wrap; }
 }
+
+/* Read-only AXON concentrator panel, placed with the Radio status cards. */
+.r-concentrator-diagnostics { display: block; min-width: 0; }
+.r-concentrator-diagnostics > summary { cursor: pointer; }
+.r-concentrator-diagnostics > summary .r-card__subtitle { margin-left: .75rem; }
+.r-concentrator-diagnostics .r-concentrator-body { padding: .8rem 0 0; }
+.r-concentrator-diagnostics .lorawan-controls { justify-content: flex-end; }
+.r-concentrator-diagnostics .card { min-width: 105px; padding: 8px 10px; }
+.r-concentrator-diagnostics .card strong { font-size: 17px; }
+.r-concentrator-diagnostics .tablewrap { overflow-x: auto; }

@@ -3,7 +3,7 @@
 const $=id=>document.getElementById("concentrator-"+id);
 const mhz=n=>n==null?"—":(n/1e6).toFixed(4);
 const hex=n=>n==null?"Unknown":"0x"+n.toString(16).toUpperCase().padStart(2,"0");
-let request=null, switching=false, active=null, canSwitch=false;
+let diagnosticRequest=null, halRequest=null, currentRoute=null, switching=false, active=null, canSwitch=false;
 const modeLabel=mode=>mode==="single"?"Single Sync":mode==="dual"?"Dual Sync":"Unknown";
 const jobLabel={switching:"Restarting concentrator…",applied:"Mode changed successfully.",rolled_back:"Switch failed. Previous mode restored.",rollback_failed:"Switch and recovery failed. Check service logs.",rejected:"Mode change rejected.",unchanged:"Mode unchanged."};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -34,18 +34,19 @@ async function switchHal(){
             if(["applied","rolled_back","rollback_failed","rejected","unchanged"].includes(d.job.state)) {showHal(d);return;}
         }
         throw Error("Switch outcome not confirmed; check journalctl -u meshpoint-hal-switch");
-    }catch(e){switching=false;await refresh();$("hal-result").textContent=e.message;return;}
-    finally{if(switching){switching=false;await refresh();}window.dispatchEvent(new Event("hal-mode-refreshed"));}
+    }catch(e){switching=false;await refreshHal();$("hal-result").textContent=e.message;return;}
+    finally{if(switching){switching=false;await refreshHal();}window.dispatchEvent(new Event("hal-mode-refreshed"));}
 }
-async function refresh(){
-    request?.abort();
-    const current=new AbortController();request=current;
-    for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unknown";
+async function refreshDiagnostics(){
+    diagnosticRequest?.abort();
+    const current=new AbortController();diagnosticRequest=current;
+    $("overview").textContent="Refreshing…";
     try {
         const response=await fetch("/api/concentrator/channels",{cache:"no-store",credentials:"same-origin",signal:current.signal});
         if(!response.ok)throw Error("HTTP "+response.status);
         const d=await response.json();
         if(current.signal.aborted)return;
+        $("overview").textContent=d.started?`${(d.channels||[]).filter(ch=>ch.enabled).length} of 9 receivers active`:"Stopped";
         $("status").textContent=d.started?"Concentrator running":"Concentrator not running";
         const cards=document.createDocumentFragment();
         for(const [label,value] of [
@@ -76,26 +77,48 @@ async function refresh(){
             rows.append(row);
         }
         $("rows").replaceChildren(rows);
-        try {
-            const hal = await fetch("/api/concentrator/hal-variants", {cache:"no-store", credentials:"same-origin", signal:current.signal});
-            if (!hal.ok) throw Error("HTTP "+hal.status);
-            const data = await hal.json();
-            const {variants} = data;
-            if (current.signal.aborted) return;
-            showHal(data);
-            for (const mode of ["single","dual"]) {
-                const variant = variants?.[mode];
-                $("hal-"+mode).textContent = variant ? (variant.present?"Available":"Not available") : "Unknown";
-            }
-        } catch(e) { if (!current.signal.aborted) {canSwitch=false;$("hal-mode").disabled=true;$("hal-save").disabled=true;$("hal-active").textContent="Unknown";for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unavailable";} }
-    }catch(e){if(!current.signal.aborted){$("status").textContent="Unable to load channels: "+e.message;$("rows").replaceChildren();$("summary").replaceChildren();}}
+    }catch(e){if(!current.signal.aborted){$("overview").textContent="Unavailable";$("status").textContent="Unable to load channels: "+e.message;$("rows").replaceChildren();$("summary").replaceChildren();}}
 }
+async function refreshHal(){
+    halRequest?.abort();
+    const current=new AbortController();halRequest=current;
+    canSwitch=false;
+    $("hal-mode").disabled=true;
+    $("hal-save").disabled=true;
+    for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unknown";
+    try {
+        const hal = await fetch("/api/concentrator/hal-variants", {cache:"no-store", credentials:"same-origin", signal:current.signal});
+        if (!hal.ok) throw Error("HTTP "+hal.status);
+        const data = await hal.json();
+        if (current.signal.aborted) return;
+        showHal(data);
+        for (const mode of ["single","dual"]) {
+            const variant = data.variants?.[mode];
+            $("hal-"+mode).textContent = variant ? (variant.present?"Available":"Not available") : "Unknown";
+        }
+    } catch(e) { if (!current.signal.aborted) {canSwitch=false;$("hal-mode").disabled=true;$("hal-save").disabled=true;$("hal-active").textContent="Unknown";for (const mode of ["single","dual"]) $("hal-"+mode).textContent="Unavailable";} }
+}
+window.bindConcentratorDiagnostics=()=>{
+    $("refresh").addEventListener("click",refreshDiagnostics);
+};
+window.refreshConcentratorDiagnostics=config=>{
+    const root=document.getElementById("r-card-concentrator");
+    if (!root || !config || currentRoute!=="radio") return;
+    root.hidden=!!window.PlatformContext?.isNodePlatform(config);
+    if(root.hidden){diagnosticRequest?.abort();return;}
+    return refreshDiagnostics();
+};
 window.bindConcentratorChannels=router=>{
-    $("refresh").addEventListener("click",refresh);
+    $("hal-refresh").addEventListener("click",refreshHal);
     $("hal-mode").addEventListener("change",()=>{$("hal-save").disabled=switching||!canSwitch||$("hal-mode").value===active;});
     $("hal-save").addEventListener("click",switchHal);
-    window.addEventListener("recovery-settings-saved",refresh);
+    window.addEventListener("recovery-settings-saved",refreshHal);
     window.bindRecoverySettings?.(router);
-    router.onRouteChange(route=>{if(route==="configuration/concentrator")refresh();else request?.abort();});
+    router.onRouteChange(route=>{
+        currentRoute=route;
+        if(route==="configuration/concentrator")refreshHal();
+        else if(!switching)halRequest?.abort();
+        if(route!=="radio")diagnosticRequest?.abort();
+    });
 };
 })();

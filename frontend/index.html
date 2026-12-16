@@ -30,7 +30,7 @@
     <link rel="stylesheet" href="css/node_drawer.css?v=axon-discovery-3" />
     <link rel="stylesheet" href="css/messaging.css" />
     <link rel="stylesheet" href="css/messaging_tx_status.css" />
-    <link rel="stylesheet" href="css/radio.css" />
+    <link rel="stylesheet" href="css/radio.css?v=axon-concentrator-radio-1" />
     <link rel="stylesheet" href="css/radio_cards.css" />
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
@@ -465,12 +465,7 @@
 
             <section class="section" data-section="configuration/concentrator" style="display:none">
                 <div class="lorawan-monitor">
-                    <header><h1>Concentrator</h1><div class="lorawan-controls"><button type="button" id="concentrator-refresh">Refresh</button></div></header>
-                    <p>Read-only snapshot of the accepted HAL configuration. Not a hardware register readback.</p>
-                    <div id="concentrator-status" role="status">Not loaded yet.</div>
-                    <div class="cards" id="concentrator-summary"></div>
-                    <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
-                    <p>Multi-SF public sync channels are passive observations only. Default values are not register-verified unless explicitly configured.</p>
+                    <header><h1>Concentrator</h1><div class="lorawan-controls"><button type="button" id="concentrator-hal-refresh">Refresh</button></div></header>
                     <article class="cfg-card">
                         <header class="cfg-card__head"><h3 class="cfg-card__title">Concentrator HAL</h3><p class="cfg-card__hint">Select the sync mode. Changes require a service restart.</p></header>
                         <div class="cfg-row"><div class="cfg-field"><span class="cfg-field__label">Single Sync</span><span id="concentrator-hal-single" class="cfg-field__resolved">Unknown</span></div><div class="cfg-field"><span class="cfg-field__label">Dual Sync</span><span id="concentrator-hal-dual" class="cfg-field__resolved">Unknown</span></div></div>
@@ -1018,7 +1013,7 @@
     <script src="js/radio_config_card.js"></script>
     <script src="js/radio_nodeinfo_card.js"></script>
     <script src="js/radio_companion_card.js"></script>
-    <script src="js/radio_settings.js"></script>
+    <script src="js/radio_settings.js?v=axon-concentrator-radio-1"></script>
     <script src="js/stats_tab.js"></script>
     <script src="js/signout_controller.js"></script>
     <script src="js/settings/password_change_form.js"></script>
@@ -1118,7 +1113,7 @@
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
     <script src="js/recovery_settings.js?v=3"></script>
-    <script src="js/concentrator_channels.js?v=3"></script>
+    <script src="js/concentrator_channels.js?v=4"></script>
     <script src="js/app.js?v=axon-concentrator-1"></script>
 <script>
     (() => {

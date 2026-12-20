@@ -67,6 +67,48 @@ class NodeRepository:
         )
         await self._db.commit()
 
+    async def upsert_mqtt(self, node: Node) -> None:
+        """Local roster only. MQTT cannot replace an RF identity or PKI key."""
+        rf_exists = """EXISTS (SELECT 1 FROM packets p
+            WHERE p.source_id = nodes.node_id AND p.protocol = nodes.protocol
+            AND p.capture_source <> 'mqtt' AND COALESCE(p.via_mqtt, 0) = 0)"""
+        # A node heard only online may move; for RF-known nodes keep existing
+        # RF metadata, but fill missing coordinates/name from MQTT.
+        fields = ("long_name", "short_name", "hardware_model", "firmware_version", "role")
+        updates = ", ".join(
+            f"{field} = CASE WHEN {rf_exists} THEN COALESCE(nodes.{field}, excluded.{field}) "
+            f"ELSE COALESCE(excluded.{field}, nodes.{field}) END"
+            for field in fields
+        )
+        valid_position = """excluded.latitude IS NOT NULL AND excluded.longitude IS NOT NULL
+            AND excluded.latitude BETWEEN -90 AND 90 AND excluded.longitude BETWEEN -180 AND 180"""
+        replace_position = f"({valid_position}) AND (NOT {rf_exists} OR nodes.latitude IS NULL OR nodes.longitude IS NULL)"
+        updates += ", " + ", ".join(
+            f"{field} = CASE WHEN {replace_position} THEN excluded.{field} ELSE nodes.{field} END"
+            for field in ("latitude", "longitude", "altitude")
+        )
+        valid = (node.latitude is not None and node.longitude is not None
+                 and -90 <= node.latitude <= 90 and -180 <= node.longitude <= 180)
+        await self._db.execute(
+            f"""
+            INSERT INTO nodes (
+                node_id, long_name, short_name, hardware_model,
+                firmware_version, protocol, role, latitude, longitude,
+                altitude, last_heard, first_seen, packet_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ON CONFLICT(node_id) DO UPDATE SET
+                {updates},
+                last_heard = MAX(nodes.last_heard, excluded.last_heard),
+                packet_count = nodes.packet_count + 1
+            WHERE nodes.protocol = excluded.protocol
+            """,
+            (node.node_id, node.long_name or None, node.short_name or None,
+             node.hardware_model, node.firmware_version, node.protocol,
+             node.role, node.latitude if valid else None, node.longitude if valid else None,
+             node.altitude if valid else None, node.last_heard.isoformat(), node.first_seen.isoformat()),
+        )
+        await self._db.commit()
+
     async def favorite_ids(self) -> list[str]:
         rows = await self._db.fetch_all(
             "SELECT node_id FROM nodes WHERE is_favorite = 1 ORDER BY node_id"
@@ -297,3 +339,4 @@ class NodeRepository:
             packet_count=row.get("packet_count", 0),
             is_favorite=bool(row.get("is_favorite", 0)),
         )
+

@@ -19,22 +19,30 @@ class PacketRepository:
         self._db = db
 
     async def insert(self, packet: Packet) -> None:
+        await self._insert(packet, mqtt_once=False)
+
+    async def insert_mqtt_once(self, packet: Packet) -> bool:
+        """Atomically store one broker observation, separately from RF copies."""
+        if packet.capture_source != "mqtt":
+            raise ValueError("Expected MQTT observation")
+        return await self._insert(packet, mqtt_once=True)
+
+    async def _insert(self, packet: Packet, mqtt_once: bool) -> bool:
         payload_json = (
             json.dumps(packet.decoded_payload)
             if packet.decoded_payload
             else None
         )
-        await self._db.execute(
-            """
+        sql = """
             INSERT INTO packets (
                 packet_id, source_id, destination_id, protocol,
                 packet_type, hop_limit, hop_start, channel_hash,
                 want_ack, via_mqtt, relay_node, decoded_payload, decrypted,
                 rssi, snr, frequency_mhz, spreading_factor,
                 bandwidth_khz, coding_rate, capture_source, timestamp
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
+            )
+            """
+        params = (
                 packet.packet_id, packet.source_id,
                 packet.destination_id, packet.protocol.value,
                 packet.packet_type.value, packet.hop_limit,
@@ -48,9 +56,23 @@ class PacketRepository:
                 packet.signal.bandwidth_khz if packet.signal else None,
                 packet.signal.coding_rate if packet.signal else None,
                 packet.capture_source, packet.timestamp.isoformat(),
-            ),
         )
+        placeholders = ", ".join("?" for _ in params)
+        if mqtt_once:
+            sql += f"""SELECT {placeholders} WHERE NOT EXISTS (
+                SELECT 1 FROM packets WHERE capture_source = 'mqtt'
+                AND source_id = ? AND packet_id = ? AND protocol = ?
+                AND timestamp >= ?
+            )"""
+            params += (packet.source_id, packet.packet_id, packet.protocol.value,
+                       (packet.timestamp - timedelta(hours=1)).isoformat())
+        else:
+            sql += f"VALUES ({placeholders})"
+        cursor = await self._db.execute(sql, params)
+        inserted = cursor.rowcount > 0
+        await cursor.close()
         await self._db.commit()
+        return inserted
 
     async def get_recent(self, limit: int = 100) -> list[Packet]:
         rows = await self._db.fetch_all(
@@ -236,3 +258,4 @@ class PacketRepository:
             capture_source=row.get("capture_source", "unknown"),
             timestamp=datetime.fromisoformat(row["timestamp"]),
         )
+

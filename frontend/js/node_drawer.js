@@ -310,6 +310,7 @@ class NodeDrawer {
         rows.push(['Protocol', (n.protocol || 'meshtastic').toUpperCase()]);
         const band = this._bandLabel(n.latest_capture_source);
         if (band) rows.push(['Band', band]);
+        if (n.latest_capture_source === 'mqtt') rows.push(['Last source', 'MQTT']);
         if (n.firmware_version) rows.push(['Firmware', n.firmware_version]);
         rows.push(['Node ID', `!${n.node_id}`]);
         rows.push(['First Seen', this._formatDate(n.first_seen)]);
@@ -652,3 +653,4 @@ class NodeDrawer {
         return el.innerHTML;
     }
 }
+

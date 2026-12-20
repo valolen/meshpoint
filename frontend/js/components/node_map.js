@@ -370,6 +370,7 @@ class NodeMap {
         row('Role', n.role != null ? this._popupActions?.role?.(n.role) ?? n.role : null);
         if (!local) {
             row('Last heard', this._formatRelativeTime(heard));
+            if (n.latest_capture_source === 'mqtt') row('Last source', 'MQTT');
             row('RSSI / SNR', [num(n.latest_rssi ?? n.rssi,0,' dBm'),num(n.latest_snr ?? n.snr,1,' dB')].filter(Boolean).join(' / '));
             row('Hops', n.latest_hops ?? n.hops);
         }
@@ -607,3 +608,4 @@ class NodeMap {
         return el.innerHTML;
     }
 }
+

@@ -400,8 +400,7 @@ class PipelineCoordinator:
             and abs(signal.bandwidth_khz - radio.bandwidth_khz) < 0.1
         )
 
-    def mqtt_dashboard_record(self, raw: bytes, channel_name: str, data, topic: str, gateway: str) -> dict | None:
-        """Decode an accepted broker ingress for local display only."""
+    def _decode_mqtt_observation(self, raw: bytes, channel_name: str, data):
         if self._config.transmit.ignore_mqtt is True:
             return None
         packet = self._router.meshtastic_decoder.decode(
@@ -411,33 +410,55 @@ class PipelineCoordinator:
                 "channel_name": channel_name,
             },
         )
-        if packet is None or not packet.decrypted:
+        if packet is None or not packet.decrypted or self._is_own_meshtastic_packet(packet):
             return None
         packet.capture_source = "mqtt"
         packet.via_mqtt = True
+        packet.signal = None
+        return packet
+
+    @staticmethod
+    def _mqtt_observation_record(packet, channel_name, topic, gateway):
         result = packet.to_dict()
         result.update(mqtt_topic=topic, mqtt_gateway_id=gateway, mqtt_channel=channel_name)
         return result
+
+    def mqtt_dashboard_record(self, raw: bytes, channel_name: str, data, topic: str, gateway: str) -> dict | None:
+        """Decode an accepted broker ingress for local display only."""
+        packet = self._decode_mqtt_observation(raw, channel_name, data)
+        return self._mqtt_observation_record(packet, channel_name, topic, gateway) if packet else None
+
+    async def _store_mqtt_observation(self, packet: Packet) -> None:
+        """Local history/roster only; never RF stats, PKI registration or uplink."""
+        if not await self._packet_repo.insert_mqtt_once(packet):
+            return
+        node = self._router.meshtastic_decoder.extract_node_update(packet)
+        if node is not None:
+            # Explicitly separate the local roster from trusted RF/PKI state.
+            node.public_key = None
+            await self._node_repo.upsert_mqtt(node)
+
+    async def observe_mqtt_downlink(self, raw: bytes, channel_name: str, data, topic: str, gateway: str) -> dict | None:
+        packet = self._decode_mqtt_observation(raw, channel_name, data)
+        if packet is None:
+            return None
+        try:
+            await self._store_mqtt_observation(packet)
+        except Exception:
+            logger.exception("Failed to store MQTT observation %s", packet.packet_id)
+        return self._mqtt_observation_record(packet, channel_name, topic, gateway)
 
     async def receive_mqtt_local(self, raw: bytes, channel_name: str, data) -> None:
         """Deliver a validated MQTT envelope locally, without RF/relay/uplink."""
         if self._config.transmit.ignore_mqtt is True:
             return
-        packet = self._router.meshtastic_decoder.decode(
-            raw, signal=None, pre_decoded={
-                "portnum": int(data.portnum),
-                "payload": bytes(data.payload),
-                "request_id": int(data.request_id),
-                "bitfield": int(data.bitfield),
-                "channel_name": channel_name,
-            },
-        )
-        if packet is None or not packet.decrypted:
+        packet = self._decode_mqtt_observation(raw, channel_name, data)
+        if packet is None:
             raise ValueError("Invalid local MQTT payload")
-        packet.capture_source = "mqtt"
-        packet.via_mqtt = True
-        # Do not feed RF node metrics or upstream roster from MQTT delivery.
-        await self._packet_repo.insert(packet)
+        try:
+            await self._store_mqtt_observation(packet)
+        except Exception:
+            logger.exception("Failed to store local MQTT delivery %s", packet.packet_id)
         self._notify_callbacks(packet)
 
     def configure_local_meshtastic_id(self, node_id: int) -> None:
@@ -751,4 +772,5 @@ class PipelineCoordinator:
         logger.info(
             f" {CYAN}--{RESET} {color}LOCATION{RESET} {detail}"
         )
+
 

@@ -1,0 +1,113 @@
+"""MQTT history and local roster use real SQLite, without RF/PKI side effects."""
+import sqlite3
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from src.models.node import Node
+from src.models.packet import Packet, PacketType, Protocol
+from src.storage.database import SCHEMA_SQL
+from src.storage.node_repository import NodeRepository
+from src.storage.packet_repository import PacketRepository
+
+
+class Cursor:
+    def __init__(self, cursor):
+        self.cursor = cursor
+        self.rowcount = cursor.rowcount
+
+    async def close(self):
+        self.cursor.close()
+
+
+class LocalDB:
+    def __init__(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA_SQL)
+        self.conn.execute("ALTER TABLE nodes ADD COLUMN public_key TEXT")
+
+    async def execute(self, query, params=()):
+        return Cursor(self.conn.execute(query, params))
+
+    async def commit(self):
+        self.conn.commit()
+
+    async def fetch_one(self, query, params=()):
+        row = self.conn.execute(query, params).fetchone()
+        return dict(row) if row is not None else None
+
+    async def fetch_all(self, query, params=()):
+        return [dict(row) for row in self.conn.execute(query, params).fetchall()]
+
+
+class MqttObservationsTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db = LocalDB()
+        self.packets = PacketRepository(self.db)
+        self.nodes = NodeRepository(self.db)
+        self.now = datetime.now(timezone.utc)
+
+    def packet(self, packet_id="12345678", source="mqtt"):
+        return Packet(packet_id, "f9941b34", "ffffffff", Protocol.MESHTASTIC,
+                      PacketType.POSITION, decoded_payload={"latitude": 1.0, "longitude": 2.0},
+                      decrypted=True, via_mqtt=source == "mqtt", capture_source=source,
+                      timestamp=self.now)
+
+    async def test_mqtt_observation_is_unique_and_keeps_rf_copy(self):
+        packet = self.packet()
+        self.assertTrue(await self.packets.insert_mqtt_once(packet))
+        self.assertFalse(await self.packets.insert_mqtt_once(packet))
+        await self.packets.insert(self.packet(source="concentrator"))
+        rows = await self.db.fetch_all("SELECT capture_source, via_mqtt, rssi, snr FROM packets ORDER BY id")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0], {"capture_source": "mqtt", "via_mqtt": 1, "rssi": None, "snr": None})
+        self.assertEqual(rows[1]["capture_source"], "concentrator")
+
+    async def test_mqtt_nodeinfo_position_and_map_coordinates(self):
+        await self.packets.insert_mqtt_once(self.packet())
+        await self.nodes.upsert_mqtt(Node("f9941b34", long_name="Online node", public_key="not-trusted"))
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=48.2, longitude=25.5))
+        n = await self.nodes.get_by_id("f9941b34")
+        self.assertEqual(n.long_name, "Online node")
+        self.assertEqual((n.latitude, n.longitude), (48.2, 25.5))
+        self.assertIsNone(n.public_key)
+        self.assertEqual(n.packet_count, 2)
+        mapped = await self.nodes.get_all_with_signal()
+        self.assertEqual(mapped[0]["latest_capture_source"], "mqtt")
+        self.assertIsNone(mapped[0]["latest_rssi"])
+        self.assertTrue(mapped[0]["has_position"])
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=48.3, longitude=25.6))
+        self.assertEqual((await self.nodes.get_by_id("f9941b34")).latitude, 48.3)
+
+    async def test_rf_identity_and_coordinates_take_precedence(self):
+        await self.packets.insert(self.packet(source="concentrator"))
+        await self.nodes.upsert(Node("f9941b34", long_name="RF node", latitude=48.1,
+                                    longitude=25.1, public_key="rf-key"))
+        await self.nodes.upsert_mqtt(Node("f9941b34", long_name="Online rename",
+                                        latitude=48.5, longitude=25.8, public_key="mqtt-key",
+                                        last_heard=self.now + timedelta(seconds=5)))
+        n = await self.nodes.get_by_id("f9941b34")
+        self.assertEqual((n.long_name, n.latitude, n.longitude, n.public_key),
+                         ("RF node", 48.1, 25.1, "rf-key"))
+
+    async def test_mqtt_fills_missing_coordinates_of_rf_node(self):
+        await self.packets.insert(self.packet(source="concentrator"))
+        await self.nodes.upsert(Node("f9941b34", long_name="RF node"))
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=48.2, longitude=25.5))
+        n = await self.nodes.get_by_id("f9941b34")
+        self.assertEqual((n.latitude, n.longitude), (48.2, 25.5))
+        self.assertEqual(n.long_name, "RF node")
+
+    async def test_invalid_or_partial_position_not_plotted(self):
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=99, longitude=25))
+        self.assertFalse((await self.nodes.get_by_id("f9941b34")).has_position)
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=48.2, longitude=25.5))
+        await self.nodes.upsert_mqtt(Node("f9941b34", latitude=49.0))
+        n = await self.nodes.get_by_id("f9941b34")
+        self.assertEqual((n.latitude, n.longitude), (48.2, 25.5))
+
+    async def test_reused_id_after_dedup_window_can_be_stored(self):
+        p = self.packet()
+        self.assertTrue(await self.packets.insert_mqtt_once(p))
+        p.timestamp += timedelta(hours=2)
+        self.assertTrue(await self.packets.insert_mqtt_once(p))

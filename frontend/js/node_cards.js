@@ -557,6 +557,9 @@ class NodeCards {
             parts.push(`<span class="nc-chip nc-chip--meta">${this._roleName(n.role)}</span>`);
         }
         const band = this._bandLabel(n.latest_capture_source);
+        if (n.latest_capture_source === 'mqtt') {
+            parts.push('<span class="nc-chip nc-chip--band" title="Latest observation from MQTT">MQTT</span>');
+        }
         if (band) {
             parts.push(`<span class="nc-chip nc-chip--band">${band}</span>`);
         }
@@ -659,3 +662,4 @@ class NodeCards {
         return el.innerHTML;
     }
 }
+

@@ -268,6 +268,57 @@ class TestAxonCustomPlanHAL(unittest.TestCase):
                     if not enabled:
                         self.assertEqual(offset, 0)
 
+class TestIfStatistics(unittest.TestCase):
+    def test_counts_only_valid_enabled_if_and_resets_on_start(self):
+        from unittest.mock import patch
+        from src.hal.concentrator_config import ConcentratorChannelPlan
+        from src.hal.sx1302_wrapper import STAT_CRC_OK, STAT_CRC_BAD
+
+        with patch.dict("os.environ", {}, clear=True):
+            wrapper = _build_wrapper()
+            wrapper._lib.lgw_board_setconf.return_value = 0
+            wrapper._lib.lgw_rxrf_setconf.return_value = 0
+            wrapper._lib.lgw_rxif_setconf.return_value = 0
+            wrapper.configure(ConcentratorChannelPlan.meshtastic_eu868_default())
+            def populate(_max, packets):
+                for i, (status, chain, size) in enumerate([
+                    (STAT_CRC_OK, 8, 12), (STAT_CRC_OK, 8, 12),
+                    (STAT_CRC_OK, 0, 12), (STAT_CRC_BAD, 8, 12),
+                    (STAT_CRC_OK, 4, 12), (STAT_CRC_OK, 9, 12),
+                    (STAT_CRC_OK, 8, 0),
+                ]):
+                    _set_packet(packets[i], status=status, size=size, if_chain=chain)
+                return 7
+            wrapper._lib.lgw_receive.side_effect = populate
+            wrapper.receive()
+            channels = wrapper.channel_snapshot()["channels"]
+            self.assertEqual(channels[8]["packets"], 2)
+            self.assertIsNotNone(channels[8]["last_rx"])
+            self.assertEqual(channels[0]["packets"], 1)
+            self.assertEqual(channels[4]["packets"], 0)
+            self.assertIsNone(channels[4]["last_rx"])
+            channels[8]["packets"] = 99
+            self.assertEqual(wrapper.channel_snapshot()["channels"][8]["packets"], 2)
+            wrapper._lib.lgw_start.return_value = 0
+            with patch("src.hal.sx1302_wrapper.configure_service_preamble"):
+                wrapper.start()
+            self.assertEqual(wrapper.channel_snapshot()["channels"][8]["packets"], 0)
+            self.assertIsNone(wrapper.channel_snapshot()["channels"][8]["last_rx"])
+
+    def test_rx_only_disables_rf_tx_and_send(self):
+        from src.hal.concentrator_config import ConcentratorChannelPlan
+        wrapper = SX1302Wrapper(rx_only=True)
+        wrapper._lib = MagicMock()
+        seen = []
+        def capture(chain, ptr):
+            seen.append((chain, ptr._obj.tx_enable))
+            return 0
+        wrapper._lib.lgw_rxrf_setconf.side_effect = capture
+        wrapper._configure_rf_chains(ConcentratorChannelPlan.meshtastic_eu868_default())
+        self.assertEqual(seen, [(0, False), (1, False)])
+        with self.assertRaisesRegex(RuntimeError, "Receive-only"):
+            wrapper.send(None)
+
 
 if __name__ == "__main__":
     unittest.main()

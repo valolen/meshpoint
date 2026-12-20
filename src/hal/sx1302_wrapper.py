@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Optional
 
@@ -101,7 +102,9 @@ class SX1302Wrapper:
         lib_path: Optional[str] = None,
         spi_path: str = "/dev/spidev0.0",
         sx1261_spi_path: str = "",
+        rx_only: bool = False,
     ):
+        self._rx_only = rx_only
         self._lib: Optional[ctypes.CDLL] = None
         self._recovery_tx_override = None
         self._lib_path = lib_path or self._find_library()
@@ -264,6 +267,7 @@ class SX1302Wrapper:
                   int(ch.frequency_hz > centers[0] + 500_000)) if ch and i < 8 else 0
             channels.append(dict(
                 if_chain=i, enabled=bool(ch and ch.enabled),
+                packets=0, last_rx=None,
                 frequency_hz=ch.frequency_hz if ch and ch.enabled else None,
                 rf_chain=rf if ch and ch.enabled else None,
                 bandwidth_khz=(125 if i < 8 else ch.bandwidth_khz) if ch and ch.enabled else None,
@@ -298,6 +302,8 @@ class SX1302Wrapper:
             self._lib.lgw_stop()
             self._started = False
             raise
+        for ch in (self._channel_snapshot or {}).get("channels", []):
+            ch.update(packets=0, last_rx=None)
         self._started = True
         self._generation += 1
         logger.info("SX1302 concentrator started")
@@ -374,6 +380,15 @@ class SX1302Wrapper:
                     BW_MAP.get(pkt.bandwidth, pkt.bandwidth),
                     pkt.rssic, pkt.snr, pkt.size,
                 )
+
+            # Count only valid packets associated with an enabled IF in the
+            # accepted plan, before decryption or protocol classification.
+            ifs = (self._channel_snapshot or {}).get("channels", [])
+            if_index = int(pkt.if_chain)
+            if 0 <= if_index < len(ifs) and ifs[if_index]["enabled"]:
+                channel = ifs[if_index]
+                channel["packets"] += 1
+                channel["last_rx"] = datetime.now(timezone.utc).isoformat()
 
             packets.append(
                 ConcentratorPacket(
@@ -487,6 +502,8 @@ class SX1302Wrapper:
 
         Returns LGW_HAL_SUCCESS (0) on success, negative on error.
         """
+        if self._rx_only:
+            raise RuntimeError("Receive-only concentrator cannot transmit")
         if not self._started:
             raise RuntimeError("Concentrator not started, cannot transmit")
 
@@ -590,7 +607,7 @@ class SX1302Wrapper:
             conf.freq_hz = freq_hz
             conf.rssi_offset = -215.4
             conf.type = LGW_RADIO_TYPE_SX1250
-            conf.tx_enable = (rf_chain == 0)
+            conf.tx_enable = (rf_chain == 0 and not self._rx_only)
             conf.single_input_mode = False
 
             result = self._lib.lgw_rxrf_setconf(rf_chain, ctypes.byref(conf))

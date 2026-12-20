@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, AsyncIterator, Optional
 
@@ -39,6 +40,7 @@ class ConcentratorCaptureSource(CaptureSource):
         syncword: int = 0x2B,
         radio_config: Optional[RadioConfig] = None,
         sx1261_spi_path: str = "",
+        rf_history_path=None,
     ):
         self._wrapper = SX1302Wrapper(
             lib_path=lib_path,
@@ -53,6 +55,11 @@ class ConcentratorCaptureSource(CaptureSource):
         self._running = False
         self._restart_lock = asyncio.Lock()
         self._restarting = False
+        self._rf_history = None
+        self._rf_history_lock = asyncio.Lock()
+        if rf_history_path is not None:
+            from src.storage.rf_history import LiveRFHistory
+            self._rf_history = LiveRFHistory(rf_history_path)
 
     @staticmethod
     def _resolve_channel_plan(
@@ -111,11 +118,32 @@ class ConcentratorCaptureSource(CaptureSource):
     def _mark_started(self) -> None:
         """Shared success marker for standard and TX-gain startup paths."""
         self._running = True
+        if self._rf_history is not None:
+            self._rf_history.reset(self._wrapper.channel_snapshot(),
+                                   datetime.now(timezone.utc), time.monotonic())
         logger.info("AXON HAL ready: %s", "dual" if self._wrapper.multi_sf_public else "single")
+
+    async def _sample_rf_history(self, force=False):
+        history = self._rf_history
+        if history is None:
+            return
+        # No snapshot or disk operation on the normal per-poll fast path.
+        if not force and history.tick is not None and time.monotonic() - history.tick < history.interval:
+            return
+        async with self._rf_history_lock:
+            try:
+                await asyncio.to_thread(history.sample, self._wrapper.channel_snapshot(),
+                                        datetime.now(timezone.utc), time.monotonic(), force)
+            except Exception:
+                logger.exception("RF history sample failed")
+                # Bound retry rate and keep radio reception independent of DB health.
+                history.reset(self._wrapper.channel_snapshot(),
+                              datetime.now(timezone.utc), time.monotonic())
 
     async def stop(self) -> None:
         async with self._restart_lock:
             self._running = False
+            await self._sample_rf_history(force=True)
             self._wrapper.stop()
             logger.info("Concentrator capture stopped")
 
@@ -128,6 +156,7 @@ class ConcentratorCaptureSource(CaptureSource):
                 # Keep the coordinator's existing iterator alive, but prevent
                 # receive calls while the HAL is stopped/reconfigured.
                 await asyncio.sleep(0.15)
+                await self._sample_rf_history(force=True)
                 self._wrapper.stop()
                 await self.start()
             except BaseException:
@@ -172,4 +201,5 @@ class ConcentratorCaptureSource(CaptureSource):
                     if_chain=pkt.if_chain,
                 )
 
+            await self._sample_rf_history()
             await asyncio.sleep(self._poll_interval)

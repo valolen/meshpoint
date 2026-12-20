@@ -680,6 +680,7 @@ def _add_concentrator_source(
                 syncword=config.radio.sync_word,
                 radio_config=config.radio,
                 sx1261_spi_path=config.radio.sx1261_spi_path,
+                rf_history_path=Path('data/axon-rf-history.sqlite3'),
             )
         )
     except Exception:

@@ -2,6 +2,7 @@
 "use strict";
 const $=id=>document.getElementById("concentrator-"+id);
 const mhz=n=>n==null?"—":(n/1e6).toFixed(4);
+const lastRx=value=>{if(!value)return "Never";const date=new Date(value);return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();};
 const hex=n=>n==null?"Unknown":"0x"+n.toString(16).toUpperCase().padStart(2,"0");
 let diagnosticRequest=null, halRequest=null, currentRoute=null, switching=false, active=null, canSwitch=false;
 const modeLabel=mode=>mode==="single"?"Single Sync":mode==="dual"?"Dual Sync":"Unknown";
@@ -71,7 +72,8 @@ async function refreshDiagnostics(){
             for(const value of ["IF"+ch.if_chain,ch.enabled?"Enabled":"Disabled",mhz(ch.frequency_hz),
                 ch.rf_chain==null?"—":"RF"+ch.rf_chain,ch.if_offset_hz==null?"—":ch.if_offset_hz/1000,
                 ch.bandwidth_khz??"—",ch.enabled?(multi?"Multi-SF":"SF"+ch.spreading_factor):"—",
-                ch.enabled?hex(sync):"—",ch.enabled?(multi?(d.dual_sync?"LoRaWAN passive":"Multi-SF RX"):"Service modem"):"—"]){
+                ch.enabled?hex(sync):"—",ch.enabled?(multi?(d.dual_sync?"LoRaWAN passive":"Multi-SF RX"):"Service modem"):"—",
+                ch.enabled?(ch.packets??"—"):"—",ch.enabled?(ch.last_rx===undefined?"—":lastRx(ch.last_rx)):"—"]){
                 row.insertCell().textContent=value;
             }
             rows.append(row);

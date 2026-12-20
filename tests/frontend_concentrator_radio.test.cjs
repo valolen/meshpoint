@@ -26,7 +26,7 @@ function setup() {
         confirm: () => { throw Error('Unexpected switch'); }
     };
     const snapshot = {started:true, dual_sync:true, multichannel_rx:true, service_syncword:0x2b, rf_centers_hz:[869450000,868300000],
-        channels:Array.from({length:9},(_,i)=>({if_chain:i,enabled:true,rf_chain:0,frequency_hz:869525000,bandwidth_khz:i===8?250:125,spreading_factor:11}))};
+        channels:Array.from({length:9},(_,i)=>({if_chain:i,enabled:true,rf_chain:0,frequency_hz:869525000,bandwidth_khz:i===8?250:125,spreading_factor:11,packets:i===8?42:0,last_rx:i===8?"2026-12-20T10:00:00+00:00":null}))};
     vm.runInNewContext(source, {
         window, AbortController, setTimeout, Event, document: {getElementById:get, createElement:element, createDocumentFragment:element, createTextNode: x=>x},
         fetch: async (url, opts) => {
@@ -57,6 +57,12 @@ test('Radio reads only channels, renders all 9 IFs, refresh works; node platform
     assert.equal(s.get('concentrator-overview').textContent,'9 of 9 receivers active');
     assert.equal(s.get('concentrator-rows').children[0].children.length,9);
     assert.equal(s.get('concentrator-summary').children[0].children.length,8);
+    const rows=s.get('concentrator-rows').children[0].children;
+    assert.equal(rows[8].children[9].textContent,42);
+    assert.notEqual(rows[8].children[10].textContent,'Never');
+    assert.equal(rows[0].children[9].textContent,0);
+    assert.equal(rows[0].children[10].textContent,'Never');
+    assert.ok(radio.includes('<th>Packets</th><th>Last RX</th>'));
     await s.get('concentrator-refresh').handlers.click();
     assert.deepEqual(s.calls.map(x=>x[0]),['/api/concentrator/channels','/api/concentrator/channels']);
     await s.window.refreshConcentratorDiagnostics({node:true});

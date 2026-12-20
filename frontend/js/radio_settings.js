@@ -96,8 +96,8 @@ class RadioSettings {
                                             <button type="button" id="concentrator-refresh">Refresh</button>
                                         </div>
                                         <div class="cards" id="concentrator-summary"></div>
-                                        <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
-                                        <p class="r-concentrator-note">Read-only HAL snapshot, not register readback. Multi-SF public sync is passive; default values are not register-verified unless explicitly configured.</p>
+                                        <div class="tablewrap"><table><thead><tr><th>IF</th><th>Status</th><th>MHz</th><th>RF chain</th><th>IF offset (kHz)</th><th>BW (kHz)</th><th>SF</th><th>Sync Word</th><th>Purpose</th><th>Packets</th><th>Last RX</th></tr></thead><tbody id="concentrator-rows"></tbody></table></div>
+                                        <p class="r-concentrator-note">Accepted HAL plan, not register readback. CRC-valid packets and last RX since HAL start; Multi-SF public sync is passive.</p>
                                     </div>
                                 </details>
                             </div>

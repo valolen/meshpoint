@@ -7,11 +7,14 @@ Maps dashboard field names to the ``mqtt:`` block in ``local.yaml`` and
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+import subprocess
 import re
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.audit import AuditLogWriter
@@ -300,3 +303,48 @@ async def update_mqtt(
         "restart_required": True,
         "mqtt": build_mqtt_status(mqtt, device_name),
     }
+
+
+# Fixed root helper: never pass credentials on the command line or log its stderr.
+def _run_mosquitto_bridge(action: str, payload: dict | None = None) -> dict:
+    if action not in ("status", "apply"):
+        raise ValueError("Invalid bridge operation")
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/sudo", "-n", "/usr/bin/python3", "-I",
+             "/opt/meshpoint/scripts/mosquitto_bridges.py", action],
+            input=json.dumps(payload) if payload is not None else "",
+            text=True, capture_output=True, timeout=75, check=False,
+        )
+        data = json.loads(proc.stdout)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid helper response")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        raise HTTPException(503, "Mosquitto bridge helper unavailable; check installation and sudoers.") from None
+    if proc.returncode or "error" in data:
+        raise HTTPException(400, data.get("error", "Mosquitto bridge operation failed."))
+    return data
+
+
+@router.get("/mqtt/bridges")
+async def get_mqtt_bridges(_claims: SessionClaims = Depends(require_admin)):
+    return await asyncio.to_thread(_run_mosquitto_bridge, "status")
+
+
+@router.put("/mqtt/bridges")
+async def update_mqtt_bridges(
+    request: Request,
+    _claims: SessionClaims = Depends(require_admin),
+    audit: AuditLogWriter = Depends(get_audit_writer),
+):
+    try:
+        body = await request.body()
+        if len(body) > 32768:
+            raise ValueError()
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(400, "Invalid bridge settings.") from None
+    with audit.timed_action(user=_claims.subject, action="config.mqtt_bridges_update", params={}):
+        return await asyncio.to_thread(_run_mosquitto_bridge, "apply", payload)

@@ -145,7 +145,30 @@ class MqttConfigCard {
                     <p class="cfg-status" data-mqtt-status aria-live="polite"></p>
                 </form>
             </article>
+            <article class="cfg-card">
+                <header class="cfg-card__head">
+                    <h3 class="cfg-card__title">MQTT bridges · Mosquitto</h3>
+                    <p class="cfg-card__hint">Publish selected local MQTT topics to independent brokers.
+                        Outbound only. Connect the MQTT card above to 127.0.0.1:1883 to use this feature.
+                        Only forward channels you intend to share. Saving restarts Mosquitto, not Meshpoint.</p>
+                </header>
+                <form class="cfg-form" data-bridge-form>
+                    <p class="cfg-status" data-bridge-status aria-live="polite">Loading…</p>
+                    ${['global', 'ukraine'].map(role => this._bridgeFields(role)).join('')}
+                    <div class="cfg-card__actions">
+                        <button class="terminal-button" type="button" data-bridge-refresh>Refresh status</button>
+                        <button class="terminal-button terminal-button--primary" type="submit" data-bridge-save disabled>Apply bridges</button>
+                    </div>
+                </form>
+            </article>
         `;
+        this._bridgeForm = this._root.querySelector('[data-bridge-form]');
+        this._bridgeForm.addEventListener('submit', e => {
+            e.preventDefault();
+            this._saveBridges();
+        });
+        this._bridgeForm.querySelector('[data-bridge-refresh]').addEventListener('click', () => this._loadBridges(false));
+        this._loadBridges(true);
         this._form = this._root.querySelector('[data-mqtt-form]');
         this._enabled = this._root.querySelector('[data-mqtt-enabled]');
         this._host = this._root.querySelector('[data-mqtt-host]');
@@ -181,6 +204,119 @@ class MqttConfigCard {
             this._unsubDisplayUnits = window.MeshpointDisplayUnits.onChange(
                 () => this._refreshApproximateOptionLabels(),
             );
+        }
+    }
+
+    _bridgeFields(role) {
+        return `
+            <fieldset class="cfg-fieldset" data-bridge-role="${role}">
+                <legend class="cfg-fieldset__legend">${role === 'global' ? 'Global' : 'Ukraine'} broker</legend>
+                <div class="cfg-row">
+                    <label class="cfg-field cfg-field--toggle">
+                        <input type="checkbox" data-bridge="enabled"> Enabled
+                    </label>
+                    <span class="cfg-field__hint" data-bridge-state>Unknown</span>
+                </div>
+                <div class="cfg-row">
+                    <label class="cfg-field"><span class="cfg-field__label">Host</span>
+                        <input class="cfg-field__input" data-bridge="host" type="text"></label>
+                    <label class="cfg-field cfg-field--narrow"><span class="cfg-field__label">Port</span>
+                        <input class="cfg-field__input" data-bridge="port" type="number" min="1" max="65535" required></label>
+                </div>
+                <div class="cfg-row">
+                    <label class="cfg-field"><span class="cfg-field__label">Username</span>
+                        <input class="cfg-field__input" data-bridge="username" type="text" autocomplete="off"></label>
+                    <label class="cfg-field"><span class="cfg-field__label">Password</span>
+                        <input class="cfg-field__input" data-bridge="password" type="password" autocomplete="new-password"></label>
+                </div>
+                <div class="cfg-row">
+                    <label class="cfg-field cfg-field--toggle">
+                        <input type="checkbox" data-bridge="tls"> TLS (verify certificate)
+                    </label>
+                    <label class="cfg-field cfg-field--toggle">
+                        <input type="checkbox" data-bridge="clear"> Clear saved password
+                    </label>
+                </div>
+                <div class="cfg-row">
+                    <label class="cfg-field"><span class="cfg-field__label">Local topic prefix</span>
+                        <input class="cfg-field__input" data-bridge="local_prefix" type="text" placeholder="msh/EU_868/2/e/LongFast/"></label>
+                    <label class="cfg-field"><span class="cfg-field__label">Remote topic prefix</span>
+                        <input class="cfg-field__input" data-bridge="remote_prefix" type="text" placeholder="msh/UA_868/2/e/LongFast/"></label>
+                </div>
+                <p class="cfg-field__hint">One channel per bridge; gateway IDs are appended automatically.
+                    TLS off sends credentials without transport encryption. Changing connection settings clears a saved password unless re-entered.</p>
+            </fieldset>`;
+    }
+
+    _bridgeStatus(kind, message) {
+        const el = this._bridgeForm.querySelector('[data-bridge-status]');
+        el.dataset.kind = kind;
+        el.textContent = message;
+    }
+
+    _bridgeRender(data, fill = true) {
+        this._bridgeLoaded = true;
+        this._bridgeForm.querySelector('[data-bridge-save]').disabled = !data.installed;
+        for (const [role, row] of Object.entries(data.bridges)) {
+            const box = this._bridgeForm.querySelector('[data-bridge-role="' + role + '"]');
+            if (!box) continue;
+            const field = name => box.querySelector('[data-bridge="' + name + '"]');
+            box.querySelector('[data-bridge-state]').textContent = row.state;
+            if (!fill) continue;
+            for (const name of ['enabled', 'tls']) field(name).checked = !!row[name];
+            for (const name of ['host', 'port', 'username', 'local_prefix', 'remote_prefix']) field(name).value = row[name];
+            field('password').value = '';
+            field('password').placeholder = row.password_set ? 'Leave blank to keep' : 'Broker password';
+            field('clear').checked = false;
+        }
+        this._bridgeStatus(data.installed ? 'success' : 'error',
+            !data.installed ? 'Install mosquitto and mosquitto-clients on this host first.' :
+                data.running ? 'Local Mosquitto running.' : 'Local Mosquitto stopped.');
+    }
+
+    async _loadBridges(fill) {
+        if (this._bridgeBusy) return;
+        this._bridgeBusy = true;
+        try {
+            const res = await fetch('/api/config/mqtt/bridges');
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Bridge status unavailable.');
+            this._bridgeRender(data, fill || !this._bridgeLoaded);
+        } catch (e) {
+            this._bridgeStatus('error', e.message || 'Bridge status unavailable.');
+        } finally {
+            this._bridgeBusy = false;
+        }
+    }
+
+    async _saveBridges() {
+        if (this._bridgeBusy || !this._bridgeLoaded) return;
+        const payload = {};
+        for (const box of this._bridgeForm.querySelectorAll('[data-bridge-role]')) {
+            const field = name => box.querySelector('[data-bridge="' + name + '"]');
+            const row = {};
+            for (const name of ['enabled', 'tls']) row[name] = field(name).checked;
+            for (const name of ['host', 'username', 'local_prefix', 'remote_prefix']) row[name] = field(name).value.trim();
+            row.port = Number(field('port').value);
+            row.password = field('clear').checked ? '' : field('password').value || null;
+            payload[box.dataset.bridgeRole] = row;
+        }
+        const save = this._bridgeForm.querySelector('[data-bridge-save]');
+        save.disabled = true;
+        this._bridgeBusy = true;
+        this._bridgeStatus('pending', 'Applying bridges…');
+        try {
+            const res = await fetch('/api/config/mqtt/bridges', {
+                method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Bridge apply failed.');
+            this._bridgeRender(data);
+        } catch (e) {
+            this._bridgeStatus('error', e.message || 'Bridge apply failed.');
+            save.disabled = false;
+        } finally {
+            this._bridgeBusy = false;
         }
     }
 
@@ -418,3 +554,4 @@ class MqttConfigCard {
 }
 
 window.MqttConfigCard = MqttConfigCard;
+

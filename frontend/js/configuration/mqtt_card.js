@@ -479,11 +479,23 @@ class MqttConfigCard {
     }
 
     _exampleTopic(segment, channel) {
-        const root = (this._topicRoot?.value || 'msh').trim() || 'msh';
-        const region = (this._region?.value || 'US').trim() || 'US';
+        const root = ((this._topicRoot?.value || '').trim() || 'msh').replace(/^\/+|\/+$/g, '');
+        const region = ((this._region?.value || '').trim() || 'US').replace(/^\/+|\/+$/g, '');
+        const rootLower = root.toLowerCase();
+        const regionLower = region.toLowerCase();
+        const globalPrefix = !root && !region ? 'msh/US'
+            : !root ? region
+            : !region || rootLower === regionLower || rootLower.endsWith(`/${regionLower}`)
+                ? root : `${root}/${region}`;
+        // Match the Meshtastic formatter: an exact channel prefix replaces
+        // the global root/region. MeshCore always uses the global prefix.
+        const channelPrefix = segment === 'c' ? '' : (
+            this._channelPolicies?.find(ch => ch.name === channel)?.mqtt?.topic_prefix || ''
+        ).trim();
+        const prefix = channelPrefix || globalPrefix;
         const gw = (this._gateway?.value || '').trim().replace(/^!/, '') || 'xxxxxxxx';
         const gateway = gw.length === 8 ? `!${gw}` : '!xxxxxxxx';
-        return `${root}/${region}/2/${segment}/${channel}/${gateway}`;
+        return `${prefix}/2/${segment}/${channel}/${gateway}`;
     }
 
     _parseChannels() {

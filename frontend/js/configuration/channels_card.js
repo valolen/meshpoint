@@ -26,10 +26,9 @@ class ChannelsConfigCard {
                 <header class="cfg-card__head">
                     <h3 class="cfg-card__title">Channels</h3>
                     <p class="cfg-card__hint">
-                        Channel 0 is your primary channel; only its
-                        name is editable. Additional channels are
-                        decryption keys: paste the base64 PSK from
-                        the Meshtastic mobile app and the hash will
+                        Channel 0 is your primary channel. Paste a Base64 PSK
+                        to change its key (AQ== restores the public default; leaving it blank keeps the existing key).
+                        Additional channels are decryption keys. Channel hashes
                         recompute server-side. Save Channels also saves MQTT settings.
                         MQTT or channel changes require a service restart.
                     </p>
@@ -120,15 +119,7 @@ class ChannelsConfigCard {
         const enabled = ch.enabled !== false;
         const checked = enabled ? 'checked' : '';
         const lockedClass = isPrimary ? ' ch-table__row--locked' : '';
-        const pskCell = isPrimary && !this._nativeRadio
-            ? `
-                <td class="ch-table__psk-cell">
-                    <div class="ch-table__psk-inner">
-                        <span class="ch-table__psk-label">primary</span>
-                    </div>
-                </td>
-            `
-            : `
+        const pskCell = `
                 <td class="ch-table__psk-cell">
                     <div class="ch-table__psk-inner">
                         <input class="ch-table__name-input" data-field="psk_b64"

@@ -683,7 +683,7 @@ async def update_channels(
     req: ChannelsUpdate,
     _claims: SessionClaims = Depends(require_admin),
 ):
-    """Update channel keys. Applies to crypto at runtime (no restart)."""
+    """Update channel keys; primary changes require restart for all consumers."""
     if _config is None:
         raise HTTPException(503, "Config not loaded")
 
@@ -695,37 +695,72 @@ async def update_channels(
             raise HTTPException(502, str(result))
         return {"saved": True, "restart_required": False, "channel_count": len(result)}
 
+    # Older dashboard clients send an empty primary PSK because the field was
+    # locked. Preserve that key unless a nonempty replacement is submitted.
+    mt = _config.meshtastic
+    primary_name = mt.primary_channel_name
+    primary_key = mt.default_key_b64
     channel_keys = {}
     for ch in req.channels:
         if ch.index == 0:
-            _config.meshtastic.primary_channel_name = ch.name
-            try:
-                save_section_to_yaml(
-                    "meshtastic", {"primary_channel_name": ch.name}
-                )
-            except PermissionError as exc:
-                raise HTTPException(403, str(exc))
+            primary_name = ch.name
+            candidate = ch.psk_b64.strip()
+            if candidate:
+                try:
+                    raw = base64.b64decode(candidate, validate=True)
+                except (ValueError, binascii.Error):
+                    raise HTTPException(400, "Invalid primary channel PSK: expected Base64")
+                if len(raw) not in (1, 16, 32):
+                    raise HTTPException(400, "Primary channel PSK must decode to 1, 16 or 32 bytes")
+                primary_key = base64.b64encode(raw).decode("ascii")
             continue
 
         if ch.enabled and ch.psk_b64:
+            # Decode before persistence so a malformed secondary cannot leave
+            # the config saved but runtime crypto only partially updated.
+            try:
+                base64.b64decode(ch.psk_b64)
+            except (ValueError, binascii.Error):
+                raise HTTPException(400, "Invalid additional channel PSK: expected Base64")
             channel_keys[ch.name] = ch.psk_b64
 
-    _config.meshtastic.channel_keys = channel_keys
+    key_changed = primary_key != mt.default_key_b64
+    name_changed = primary_name != mt.primary_channel_name
     try:
-        save_section_to_yaml("meshtastic", {"channel_keys": channel_keys})
+        save_section_to_yaml("meshtastic", {
+            "primary_channel_name": primary_name,
+            "default_key_b64": primary_key,
+            "channel_keys": channel_keys,
+        })
     except PermissionError as exc:
         raise HTTPException(403, str(exc))
 
+    mt.primary_channel_name = primary_name
+    mt.default_key_b64 = primary_key
+    mt.channel_keys = channel_keys
+
     if _crypto and hasattr(_crypto, "add_channel_key"):
+        if key_changed:
+            _crypto.set_default_key(primary_key)
         _crypto.clear_channel_keys()
         for name, key_b64 in channel_keys.items():
             _crypto.add_channel_key(name, key_b64)
+        # CryptoService is shared with MeshCore; keep its existing keys loaded.
+        for name, key_hex in _config.meshcore.channel_keys.items():
+            try:
+                key_b64 = base64.b64encode(bytes.fromhex(key_hex)).decode("ascii")
+            except ValueError:
+                logger.warning("Skipping invalid configured MeshCore channel key")
+                continue
+            _crypto.add_channel_key(name, key_b64)
 
+    if name_changed and _tx_service is not None:
+        _tx_service._primary_channel_name = primary_name
     _refresh_channel_hash_map()
 
     return {
         "saved": True,
-        "restart_required": False,
+        "restart_required": key_changed or name_changed,
         "channel_count": len(channel_keys) + 1,
     }
 

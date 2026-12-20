@@ -32,12 +32,11 @@ class CryptoService:
         self._public_key: bytes | None = None
         self._public_keys: dict[int, bytes] = {}
         self._node_db_path: str | None = None
-        if default_key_b64:
-            self._default_key = self._expand_key(
-                base64.b64decode(default_key_b64)
-            )
-        else:
-            self._default_key = None
+        self.set_default_key(default_key_b64)
+
+    def set_default_key(self, key_b64: str) -> None:
+        """Replace the primary PSK without resetting PKI identity or peer cache."""
+        self._default_key = self._expand_key(base64.b64decode(key_b64)) if key_b64 else None
 
     def add_channel_key(self, channel_name: str, key_b64: str) -> None:
         raw = base64.b64decode(key_b64)

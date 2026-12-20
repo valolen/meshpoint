@@ -45,3 +45,5 @@ meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/restore_finish.sh
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/post_update.sh
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/hal_switch.sh launch single
 meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/hal_switch.sh launch dual
+# Receive-only RF scan: fixed runner and dashboard-only validated arguments.
+meshpoint ALL=(ALL) NOPASSWD: /bin/bash /opt/meshpoint/scripts/axon_rf_scan.sh dashboard --frequencies *

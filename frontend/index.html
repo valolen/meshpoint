@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-concentrator-3" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-rf-monitor-1" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -158,6 +158,7 @@
                         </a>
                     </li>
                     <li class="sidebar__item"><a href="#/lorawan" class="sidebar__link" data-route="lorawan"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
+                    <li class="sidebar__item"><a href="#/rf-monitor" class="sidebar__link" data-route="rf-monitor"><span class="sidebar__icon" aria-hidden="true">⌁</span><span class="sidebar__label">RF Monitor</span></a></li>
                     <li class="sidebar__group-header" aria-hidden="true">
                         <span class="sidebar__group-header-label">Ops</span>
                     </li>
@@ -508,6 +509,42 @@
                     </article>
                 </div>
             </section>
+            <section class="section" data-section="rf-monitor" style="display:none">
+                <div class="lorawan-monitor rf-monitor">
+                    <header><h1>RF Monitor</h1><div class="lorawan-controls"><button type="button" id="rfm-refresh">Refresh</button><button type="button" id="rfm-export">Export CSV</button></div></header>
+                    <div class="rfm-filters">
+                        <label>Period <select id="rfm-hours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></label>
+                        <label>Source <select id="rfm-mode"><option value="">All</option><option value="live">Live RX</option><option value="scan">Scan</option></select></label>
+                        <label>Frequency <select id="rfm-frequency"><option value="">All</option></select></label>
+                        <label>Preset <select id="rfm-preset"><option value="">All</option></select></label>
+                    </div>
+                    <div id="rfm-status" role="status">Not loaded yet.</div>
+                    <div class="cards" id="rfm-summary"></div>
+                    <h2>Frequency activity</h2>
+                    <div id="rfm-chart" class="rfm-chart" aria-label="Packets per frequency"></div>
+                    <h2>Observation history</h2>
+                    <div class="tablewrap"><table><thead><tr><th>Source</th><th>IF</th><th>MHz</th><th>BW</th><th>SF</th><th>Sync</th><th>Preset</th><th>Packets</th><th>Observed</th><th>Packets/h</th><th>Best RSSI</th><th>Last RX</th></tr></thead><tbody id="rfm-rows"></tbody></table></div>
+                    <p>CRC-valid counts, not unique nodes. Observed time is receiver time; zero packets means an observed interval without CRC-valid reception. History retained for 30 days.</p>
+                    <div class="rfm-scanner" id="rfm-scanner">
+                        <h2>Receive-only scan</h2>
+                        <form id="rfm-scan-form">
+                            <label>Frequencies (MHz, comma-separated)<input id="rfm-scan-frequencies" value="868.125, 868.375, 869.525" required /></label>
+                            <fieldset><legend>Presets</legend><div class="rfm-presets">
+                                <label><input type="checkbox" name="rfm-scan-preset" value="LONG_FAST" checked>LongFast</label>
+                                <label><input type="checkbox" name="rfm-scan-preset" value="LONG_SLOW">LongSlow</label>
+                                <label><input type="checkbox" name="rfm-scan-preset" value="LONG_MODERATE">LongModerate</label>
+                                <label><input type="checkbox" name="rfm-scan-preset" value="MEDIUM_FAST">MediumFast</label>
+                            </div></fieldset>
+                            <label>Seconds per window<input id="rfm-scan-seconds" type="number" min="10" max="900" value="60" required /></label>
+                            <div id="rfm-estimate" role="status"></div>
+                            <p>Scanning temporarily stops Meshpoint, including this dashboard. The service will restart afterward; keep this page open to reconnect. No transmission during the scan.</p>
+                            <button id="rfm-start" type="submit" disabled>Start scan</button>
+                        </form>
+                        <div id="rfm-job" role="status"></div>
+                    </div>
+                </div>
+            </section>
+
             <section class="section" data-section="lorawan" style="display:none">
                 <div class="lorawan-monitor">
 <header><div><h1>LoRaWAN · Passive RF monitor</h1></div><div class="lorawan-controls"><button type="button" id="lorawan-refresh">Refresh</button><button type="button" id="lorawan-auto" aria-pressed="false">Auto refresh: OFF</button></div></header>
@@ -1112,9 +1149,10 @@
     <script src="js/settings/plugin_pages.js"></script>
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
+    <script src="js/rf_monitor.js?v=1"></script>
     <script src="js/recovery_settings.js?v=3"></script>
     <script src="js/concentrator_channels.js?v=axon-if-rx-1"></script>
-    <script src="js/app.js?v=axon-node-navigation-1"></script>
+    <script src="js/app.js?v=axon-rf-monitor-1"></script>
 <script>
     (() => {
         const grip = document.querySelector('.dashboard__splitter');

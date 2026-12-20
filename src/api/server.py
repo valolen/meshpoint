@@ -451,6 +451,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.include_router(meshtasticd_routes.router, dependencies=protected)
     app.include_router(stats_routes.router, dependencies=protected)
     app.include_router(rf_routes.router, dependencies=protected)
+    from src.api.routes.rf_monitor_routes import build_router as build_rf_monitor_router
+
+    def scanner_radio_ready():
+        wrapper = _get_concentrator_wrapper(pipeline) if pipeline is not None else None
+        return bool(wrapper and wrapper.channel_snapshot().get('started'))
+
+    app.include_router(build_rf_monitor_router(config, scanner_radio_ready))
 
     @app.get("/api/concentrator/channels", dependencies=protected)
     async def concentrator_channels():

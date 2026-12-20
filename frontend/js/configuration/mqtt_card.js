@@ -154,7 +154,11 @@ class MqttConfigCard {
                 </header>
                 <form class="cfg-form" data-bridge-form>
                     <p class="cfg-status" data-bridge-status aria-live="polite">Loading…</p>
-                    ${['global', 'ukraine'].map(role => this._bridgeFields(role)).join('')}
+                    ${this._bridgeFields('global')}
+                    <div class="cfg-form" data-bridge-custom></div>
+                    <div class="cfg-card__actions">
+                        <button class="terminal-button" type="button" data-bridge-add disabled>+ Add custom broker</button>
+                    </div>
                     <div class="cfg-card__actions">
                         <button class="terminal-button" type="button" data-bridge-refresh>Refresh status</button>
                         <button class="terminal-button terminal-button--primary" type="submit" data-bridge-save disabled>Apply bridges</button>
@@ -168,6 +172,18 @@ class MqttConfigCard {
             this._saveBridges();
         });
         this._bridgeForm.querySelector('[data-bridge-refresh]').addEventListener('click', () => this._loadBridges(false));
+        this._bridgeForm.querySelector('[data-bridge-add]').addEventListener('click', () => this._addBridge());
+        this._bridgeForm.addEventListener('click', e => {
+            const remove = e.target.closest('[data-bridge-remove]');
+            if (remove && !this._bridgeBusy) {
+                const box = remove.closest('[data-bridge-role]');
+                if (box && box.dataset.bridgeRole !== 'global') {
+                    box.remove();
+                    this._syncBridgeButtons();
+                    this._bridgeStatus('pending', 'Broker removed from form. Apply bridges to save.');
+                }
+            }
+        });
         this._loadBridges(true);
         this._form = this._root.querySelector('[data-mqtt-form]');
         this._enabled = this._root.querySelector('[data-mqtt-enabled]');
@@ -210,7 +226,13 @@ class MqttConfigCard {
     _bridgeFields(role) {
         return `
             <fieldset class="cfg-fieldset" data-bridge-role="${role}">
-                <legend class="cfg-fieldset__legend">${role === 'global' ? 'Global' : 'Ukraine'} broker</legend>
+                <legend class="cfg-fieldset__legend">${role === 'global' ? 'Global broker' : 'Custom broker'}</legend>
+                ${role === 'global' ? '' : `
+                    <div class="cfg-row">
+                        <label class="cfg-field"><span class="cfg-field__label">Broker name</span>
+                            <input class="cfg-field__input" data-bridge="name" type="text" maxlength="80" required></label>
+                        <button class="terminal-button" type="button" data-bridge-remove>Remove</button>
+                    </div>`}
                 <div class="cfg-row">
                     <label class="cfg-field cfg-field--toggle">
                         <input type="checkbox" data-bridge="enabled"> Enabled
@@ -241,11 +263,41 @@ class MqttConfigCard {
                     <label class="cfg-field"><span class="cfg-field__label">Local topic prefix</span>
                         <input class="cfg-field__input" data-bridge="local_prefix" type="text" placeholder="msh/EU_868/2/e/LongFast/"></label>
                     <label class="cfg-field"><span class="cfg-field__label">Remote topic prefix</span>
-                        <input class="cfg-field__input" data-bridge="remote_prefix" type="text" placeholder="msh/UA_868/2/e/LongFast/"></label>
+                        <input class="cfg-field__input" data-bridge="remote_prefix" type="text" placeholder="msh/EU_868/2/e/LongFast/"></label>
                 </div>
                 <p class="cfg-field__hint">One channel per bridge; gateway IDs are appended automatically.
                     TLS off sends credentials without transport encryption. Changing connection settings clears a saved password unless re-entered.</p>
             </fieldset>`;
+    }
+
+    _syncBridgeButtons() {
+        const boxes = this._bridgeForm.querySelectorAll('[data-bridge-role]');
+        const count = boxes.length;
+        for (const box of boxes) box.disabled = !!this._bridgeBusy;
+        this._bridgeForm.querySelector('[data-bridge-add]').disabled =
+            !this._bridgeLoaded || count >= 9 || this._bridgeBusy;
+        this._bridgeForm.querySelector('[data-bridge-save]').disabled =
+            !this._bridgeLoaded || !this._bridgeInstalled || this._bridgeBusy;
+    }
+
+    _addBridge() {
+        if (!this._bridgeLoaded || this._bridgeBusy ||
+            this._bridgeForm.querySelectorAll('[data-bridge-role]').length >= 9) return;
+        let role;
+        do {
+            role = 'custom-' + Array.from(crypto.getRandomValues(new Uint8Array(6)),
+                byte => byte.toString(16).padStart(2, '0')).join('');
+        } while (this._bridgeForm.querySelector('[data-bridge-role="' + role + '"]'));
+        this._bridgeForm.querySelector('[data-bridge-custom]').insertAdjacentHTML('beforeend', this._bridgeFields(role));
+        const box = this._bridgeForm.querySelector('[data-bridge-role="' + role + '"]');
+        const field = name => box.querySelector('[data-bridge="' + name + '"]');
+        field('name').value = '';
+        field('port').value = '8883';
+        field('tls').checked = true;
+        box.querySelector('[data-bridge-state]').textContent = 'Not applied';
+        field('name').focus();
+        this._syncBridgeButtons();
+        this._bridgeStatus('pending', 'New broker. Apply bridges to save.');
     }
 
     _bridgeStatus(kind, message) {
@@ -256,13 +308,22 @@ class MqttConfigCard {
 
     _bridgeRender(data, fill = true) {
         this._bridgeLoaded = true;
-        this._bridgeForm.querySelector('[data-bridge-save]').disabled = !data.installed;
+        this._bridgeInstalled = data.installed;
+        if (fill) {
+            const roles = Object.keys(data.bridges).filter(role =>
+                /^(?:ukraine|custom-[0-9a-f]{12})$/.test(role));
+            this._bridgeForm.querySelector('[data-bridge-custom]').innerHTML =
+                roles.map(role => this._bridgeFields(role)).join('');
+        }
+        this._syncBridgeButtons();
         for (const [role, row] of Object.entries(data.bridges)) {
+            if (!/^(?:global|ukraine|custom-[0-9a-f]{12})$/.test(role)) continue;
             const box = this._bridgeForm.querySelector('[data-bridge-role="' + role + '"]');
             if (!box) continue;
             const field = name => box.querySelector('[data-bridge="' + name + '"]');
             box.querySelector('[data-bridge-state]').textContent = row.state;
             if (!fill) continue;
+            if (role !== 'global') field('name').value = row.name || 'Custom broker';
             for (const name of ['enabled', 'tls']) field(name).checked = !!row[name];
             for (const name of ['host', 'port', 'username', 'local_prefix', 'remote_prefix']) field(name).value = row[name];
             field('password').value = '';
@@ -277,6 +338,7 @@ class MqttConfigCard {
     async _loadBridges(fill) {
         if (this._bridgeBusy) return;
         this._bridgeBusy = true;
+        this._syncBridgeButtons();
         try {
             const res = await fetch('/api/config/mqtt/bridges');
             const data = await res.json();
@@ -286,6 +348,7 @@ class MqttConfigCard {
             this._bridgeStatus('error', e.message || 'Bridge status unavailable.');
         } finally {
             this._bridgeBusy = false;
+            this._syncBridgeButtons();
         }
     }
 
@@ -294,16 +357,15 @@ class MqttConfigCard {
         const payload = {};
         for (const box of this._bridgeForm.querySelectorAll('[data-bridge-role]')) {
             const field = name => box.querySelector('[data-bridge="' + name + '"]');
-            const row = {};
+            const row = {name: box.dataset.bridgeRole === 'global' ? 'Global' : field('name').value.trim()};
             for (const name of ['enabled', 'tls']) row[name] = field(name).checked;
             for (const name of ['host', 'username', 'local_prefix', 'remote_prefix']) row[name] = field(name).value.trim();
             row.port = Number(field('port').value);
             row.password = field('clear').checked ? '' : field('password').value || null;
             payload[box.dataset.bridgeRole] = row;
         }
-        const save = this._bridgeForm.querySelector('[data-bridge-save]');
-        save.disabled = true;
         this._bridgeBusy = true;
+        this._syncBridgeButtons();
         this._bridgeStatus('pending', 'Applying bridges…');
         try {
             const res = await fetch('/api/config/mqtt/bridges', {
@@ -314,9 +376,9 @@ class MqttConfigCard {
             this._bridgeRender(data);
         } catch (e) {
             this._bridgeStatus('error', e.message || 'Bridge apply failed.');
-            save.disabled = false;
         } finally {
             this._bridgeBusy = false;
+            this._syncBridgeButtons();
         }
     }
 
@@ -566,4 +628,5 @@ class MqttConfigCard {
 }
 
 window.MqttConfigCard = MqttConfigCard;
+
 

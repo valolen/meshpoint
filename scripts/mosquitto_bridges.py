@@ -16,8 +16,9 @@ CONF = Path("/etc/mosquitto/conf.d/90-axon-bridges.conf")
 MAIN = Path("/etc/mosquitto/mosquitto.conf")
 LOCK = Path("/run/meshpoint-mosquitto-bridges.lock")
 MARKER = "# AXON setting: "
-ROLES = ("global", "ukraine")
-PREFIX = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/2/(?:e|json)/[A-Za-z0-9_.-]+/")
+MAX_CUSTOM = 8
+ROLE = re.compile(r"(?:global|ukraine|custom-[0-9a-f]{12})")
+PREFIX = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+/2/(?:e|json)/[A-Za-z0-9_.-]+/")
 HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 TOKEN = re.compile(r"[!-~]{0,512}")
 
@@ -26,25 +27,39 @@ class BridgeError(Exception):
     pass
 
 
+def default_row(role):
+    return dict(name="Global" if role == "global" else "Custom broker",
+                enabled=False, host="mqtt.meshtastic.org" if role == "global" else "",
+                port=8883, tls=True, username="", password="",
+                local_prefix="msh/EU_868/2/e/LongFast/",
+                remote_prefix="msh/EU_868/2/e/LongFast/" if role == "global" else "")
+
+
 def defaults():
-    return {
-        role: dict(enabled=False, host="mqtt.meshtastic.org" if role == "global" else "",
-                   port=8883, tls=True, username="", password="",
-                   local_prefix="msh/EU_868/2/e/LongFast/",
-                   remote_prefix="msh/EU_868/2/e/LongFast/" if role == "global" else "")
-        for role in ROLES
-    }
+    return {"global": default_row("global")}
 
 
 def validate(payload, previous):
-    if not isinstance(payload, dict) or set(payload) != set(ROLES):
-        raise BridgeError("Both bridge definitions are required.")
+    if not isinstance(payload, dict) or "global" not in payload:
+        raise BridgeError("Global bridge definition is required.")
+    if len(payload) > MAX_CUSTOM + 1:
+        raise BridgeError(f"At most {MAX_CUSTOM} custom brokers are supported.")
+    if any(not isinstance(role, str) or not ROLE.fullmatch(role) for role in payload):
+        raise BridgeError("Invalid bridge identifier.")
     result = {}
-    for role in ROLES:
+    # Keep Global first regardless of submission order.
+    for role in ("global", *(key for key in payload if key != "global")):
         raw = payload[role]
-        if not isinstance(raw, dict) or set(raw) != set(defaults()[role]):
+        if not isinstance(raw, dict) or set(raw) != set(default_row(role)):
             raise BridgeError("Invalid bridge fields.")
         row = dict(raw)
+        if not isinstance(row["name"], str):
+            raise BridgeError("Invalid broker name.")
+        row["name"] = row["name"].strip()
+        if not row["name"] or len(row["name"]) > 80 or not row["name"].isprintable():
+            raise BridgeError("Broker name must contain 1–80 printable characters.")
+        if role == "global":
+            row["name"] = "Global"
         for field in ("enabled", "tls"):
             if type(row[field]) is not bool:
                 raise BridgeError("Invalid bridge toggle.")
@@ -56,8 +71,8 @@ def validate(payload, previous):
         if row["host"] and not HOST.fullmatch(row["host"]):
             raise BridgeError("Use a broker hostname or IPv4 address (no scheme).")
         if row["password"] is None:
-            old = previous[role]
-            same = all(old[k] == row[k] for k in ("host", "port", "username", "tls"))
+            old = previous.get(role)
+            same = old is not None and all(old[k] == row[k] for k in ("host", "port", "username", "tls"))
             row["password"] = old["password"] if same else ""
         for field in ("username", "password"):
             if not isinstance(row[field], str) or not TOKEN.fullmatch(row[field]):
@@ -112,7 +127,7 @@ def installed():
 
 
 def running():
-    return run("/usr/bin/systemctl", "is-active", "--quiet", "mosquitto").returncode == 0
+    return run("/usr/bin/systemctl", "is-active", "--quiet", "mosquitto", timeout=5).returncode == 0
 
 
 def read():
@@ -120,15 +135,30 @@ def read():
         return defaults()
     if CONF.is_symlink():
         raise BridgeError("Managed fragment must not be a symlink.")
-    data = {role: {} for role in ROLES}
+    data = {}
     for line in CONF.read_text().splitlines():
         if line.startswith(MARKER):
             role, field, value = json.loads(line[len(MARKER):])
-            if role not in ROLES or field in data[role]:
+            if not isinstance(role, str) or not ROLE.fullmatch(role):
                 raise BridgeError("Invalid managed bridge fragment.")
-            data[role][field] = value
-    if not all(data.values()):
+            row = data.setdefault(role, {})
+            if field in row:
+                raise BridgeError("Invalid managed bridge fragment.")
+            row[field] = value
+    if "global" not in data:
         raise BridgeError("Existing bridge fragment is not AXON-managed; refusing to overwrite.")
+    # Migrate the previous fixed Global/Ukraine format in memory. Preserve
+    # legacy IDs, credentials and client IDs. Drop only an untouched default.
+    if "name" not in data["global"]:
+        data["global"]["name"] = "Global"
+    legacy = data.get("ukraine")
+    if legacy is not None and "name" not in legacy:
+        default = default_row("ukraine")
+        default.pop("name")
+        if legacy == default:
+            del data["ukraine"]
+        else:
+            legacy["name"] = "Ukraine"
     return validate(data, defaults())
 
 
@@ -223,3 +253,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

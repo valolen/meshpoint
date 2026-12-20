@@ -16,7 +16,8 @@ spec.loader.exec_module(bridge)
 def config():
     rows = bridge.defaults()
     rows["global"].update(enabled=True, username="mesh", password="secret")
-    rows["ukraine"].update(enabled=True, host="broker.example.org",
+    rows["ukraine"] = bridge.default_row("ukraine")
+    rows["ukraine"].update(name="Ukraine", enabled=True, host="broker.example.org",
                            remote_prefix="msh/UA_868/2/e/LongFast/")
     return rows
 
@@ -116,3 +117,74 @@ class MosquittoBridgeTests(unittest.TestCase):
                 result = bridge.apply(config())
                 self.assertEqual(result["bridges"]["global"]["state"], "connected")
                 self.assertEqual(bridge.read()["ukraine"]["remote_prefix"], "msh/UA_868/2/e/LongFast/")
+
+
+    def test_defaults_only_global(self):
+        self.assertEqual(list(bridge.defaults()), ["global"])
+
+    def test_multiple_custom_brokers_and_nested_prefix(self):
+        rows = config()
+        rows["custom-abcdef123456"] = bridge.default_row("custom-abcdef123456")
+        rows["custom-abcdef123456"].update(name="Lithuania", enabled=True,
+            host="broker2.example.org", local_prefix="msh/EU_868/LT/2/e/LongFast/",
+            remote_prefix="msh/EU_868/2/e/LongFast/")
+        validated = bridge.validate(rows, bridge.defaults())
+        self.assertEqual(list(validated), ["global", "ukraine", "custom-abcdef123456"])
+        content = bridge.render(validated).decode()
+        self.assertIn("connection axon-custom-abcdef123456", content)
+        self.assertIn("topic + out 0 msh/EU_868/LT/2/e/LongFast/", content)
+
+    def test_delete_custom_and_preserve_other_password(self):
+        old = config()
+        old["ukraine"].update(username="user", password="private")
+        rows = {"global": dict(old["global"], password=None)}
+        rows["custom-abcdef123456"] = dict(bridge.default_row("custom-abcdef123456"), password=None)
+        result = bridge.validate(rows, old)
+        self.assertNotIn("ukraine", result)
+        self.assertEqual(result["global"]["password"], "secret")
+        self.assertEqual(result["custom-abcdef123456"]["password"], "")
+        self.assertNotIn("connection axon-ukraine", bridge.render(result).decode())
+
+    def test_rename_keeps_password(self):
+        rows = config()
+        rows["ukraine"].update(username="test", password="private")
+        old = {role: dict(row) for role, row in rows.items()}
+        rows["ukraine"].update(name="Community", password=None)
+        self.assertEqual(bridge.validate(rows, old)["ukraine"]["password"], "private")
+
+    def test_invalid_id_name_and_limit(self):
+        rows = config()
+        with self.assertRaises(bridge.BridgeError):
+            bridge.validate({"ukraine": rows["ukraine"]}, {})
+        rows["malicious\nlistener 1883"] = bridge.default_row("custom")
+        with self.assertRaises(bridge.BridgeError):
+            bridge.validate(rows, {})
+        rows = config()
+        rows["ukraine"]["name"] = "bad\nname"
+        with self.assertRaises(bridge.BridgeError):
+            bridge.validate(rows, {})
+        rows = bridge.defaults()
+        for n in range(9):
+            rows[f"custom-{n:012x}"] = bridge.default_row("custom")
+        with self.assertRaises(bridge.BridgeError):
+            bridge.validate(rows, {})
+        del rows["custom-000000000008"]
+        self.assertEqual(len(bridge.validate(rows, {})), 9)
+
+    def test_legacy_migration(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bridge.conf"
+            with patch.object(bridge, "CONF", path):
+                rows = config()
+                rows["ukraine"].update(username="legacy", password="legacy-secret")
+                for row in rows.values():
+                    row.pop("name")
+                path.write_bytes(bridge.render(rows))
+                migrated = bridge.read()
+                self.assertEqual(migrated["ukraine"]["name"], "Ukraine")
+                self.assertEqual(migrated["ukraine"]["password"], "legacy-secret")
+                self.assertEqual(migrated["ukraine"]["host"], "broker.example.org")
+                rows["ukraine"] = bridge.default_row("ukraine")
+                rows["ukraine"].pop("name")
+                path.write_bytes(bridge.render(rows))
+                self.assertEqual(list(bridge.read()), ["global"])

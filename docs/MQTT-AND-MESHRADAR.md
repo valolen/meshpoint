@@ -307,17 +307,20 @@ do not overlap meaningfully.
 - [FAQ > Do I have to use the Meshradar cloud?](FAQ.md#do-i-have-to-use-the-meshradar-cloud)
 
 
-### AXON: local Mosquitto and two outbound bridges
+### AXON: local Mosquitto and multiple outbound bridges
 
 Optional on Debian/Bobcat: install the distribution packages once as root,
 `apt install mosquitto mosquitto-clients`. In **Configuration → MQTT**,
-the **MQTT bridges · Mosquitto** card manages separate Global and Ukraine
-connections. Both start disabled. Set each broker's hostname, port, credentials,
+the **MQTT bridges · Mosquitto** card has a permanent Global profile and up to
+eight named custom brokers (**+ Add custom broker**). All newly added profiles
+start disabled. Remove custom profiles and apply changes to save. Existing configured
+Ukraine profiles are preserved as named custom brokers; an untouched default is omitted.
+Set each broker's hostname, port, credentials,
 TLS and exact local/remote channel topic prefixes. The trailing slash is required;
 the gateway ID is matched using a single-level wildcard. For example,
 `msh/EU_868/2/e/LongFast/` can be forwarded unchanged or remapped to a
-community-specific prefix. Obtain the actual Ukrainian broker address, credentials
-and topic prefix from its administrators. There is no bundled secret.
+community-specific prefix. Obtain the actual custom broker address, credentials and topic prefix from its
+administrators. There is no bundled secret.
 
 Apply creates only `/etc/mosquitto/conf.d/90-axon-bridges.conf` (root:mosquitto,
 0640), restarts Mosquitto and restores the prior fragment if the service fails.
@@ -325,7 +328,7 @@ The standard Debian include_dir must already exist. No listener or access policy
 is modified. Remote connection status uses local bridge notification topics;
 unknown means the local status subscription was unavailable, not necessarily
 a failed remote connection. A running local service does not guarantee authentication
-to either remote broker. Only administrators can access the management API.
+to a remote broker. Only administrators can access the management API.
 Saved passwords are never returned; re-enter them when changing connection details.
 Use TLS when supported; an unencrypted connection exposes credentials and data.
 
@@ -336,3 +339,4 @@ are outbound only: no remote messages are imported, cross-forwarded, or transmit
 over RF. Only the selected channel/format is forwarded per broker; the map report
 and other channels are not automatically exported. Do not select private channels
 or publish locations unless you intend to share them with that broker's operators.
+

@@ -87,27 +87,21 @@ class ConcentratorChannelPlan:
         is_longfast = (spreading_factor == 11 and int(bandwidth_khz) == 250)
 
         if region == "EU_868" and os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1":
-            if freq_hz != default_hz or not is_longfast:
-                raise ValueError("Experimental multichannel RX requires EU_868 LongFast")
-            plan = cls.meshtastic_eu868_default()
+            band_min, band_max = _REGION_BAND_LIMITS_HZ[region]
+            if not band_min <= freq_hz <= band_max:
+                raise ValueError(f"Frequency {frequency_mhz} MHz is outside the {region} band")
             # Experimental RF0 LO offset; absolute IF and TX frequencies stay fixed.
             # Inspired by GrayHatGuy/meshpoint-rnode commit 7f1ad1b.
             offset = int(os.getenv("MESHPOINT_RF0_OFFSET_HZ", "0"))
             if offset not in (-75000, 0, 75000):
                 raise ValueError("MESHPOINT_RF0_OFFSET_HZ must be -75000, 0 or 75000")
-            plan.radio_0_freq_hz += offset
+            if bandwidth_khz == 500 and offset:
+                # The 500 kHz service modem requires zero IF offset.
+                logger.info("AXON using zero RF0 offset for BW500 service modem")
+                offset = 0
+            plan = _build_axon_eu868_plan(freq_hz, spreading_factor, bandwidth_khz, offset)
             logger.info("AXON RF0 center=%d Hz offset=%+d Hz; IF8=%d Hz",
                         plan.radio_0_freq_hz, offset, freq_hz)
-            plan.radio_1_freq_hz = 868_300_000
-            plan.multi_sf_channels = [
-                ChannelConfig(frequency_hz=f, rf_chain=chain)
-                for f, chain in (
-                    (869_462_500, 0), (869_587_500, 0),
-                    (867_900_000, 1), (868_100_000, 1),
-                    (868_300_000, 1), (868_500_000, 1),
-                    (868_700_000, 1), (869_000_000, 0),
-                )
-            ]
             return plan
 
         if freq_hz == default_hz and is_longfast:
@@ -278,6 +272,61 @@ class ConcentratorChannelPlan:
             }
 
         return config
+
+
+# Keep the established AXON passive frequencies and their IF identities.
+_AXON_EU868_CHANNELS = (
+    (869_462_500, 0), (869_587_500, 0),
+    (867_900_000, 1), (868_100_000, 1),
+    (868_300_000, 1), (868_500_000, 1),
+    (868_700_000, 1), (869_000_000, 0),
+)
+# The original validated plan includes an IF offset of -450 kHz.
+# On custom plans use a conservative 400 kHz limit, matching RF1's
+# established LoRaWAN offsets.
+_AXON_CUSTOM_MAX_IF_HZ = 400_000
+
+
+def _build_axon_eu868_plan(
+    primary_freq_hz: int,
+    spreading_factor: int,
+    bandwidth_khz: float,
+    offset_hz: int,
+) -> ConcentratorChannelPlan:
+    """Keep native RX/TX on the configured primary and passive channels in range."""
+    plan = ConcentratorChannelPlan(
+        radio_0_freq_hz=primary_freq_hz + offset_hz,
+        radio_1_freq_hz=868_300_000,
+        single_sf_channel=ChannelConfig(
+            frequency_hz=primary_freq_hz,
+            bandwidth_khz=int(bandwidth_khz),
+            spreading_factor=spreading_factor,
+        ),
+    )
+    # Preserve the original plan for the established profile.
+    if primary_freq_hz == 869_525_000 and spreading_factor == 11 and bandwidth_khz == 250:
+        plan.multi_sf_channels = [
+            ChannelConfig(frequency_hz=f, rf_chain=chain)
+            for f, chain in _AXON_EU868_CHANNELS
+        ]
+        return plan
+
+    centers = (plan.radio_0_freq_hz, plan.radio_1_freq_hz)
+    for frequency, preferred_chain in _AXON_EU868_CHANNELS:
+        # Prefer original RF chain; use the other only when needed.
+        for chain in (preferred_chain, 1 - preferred_chain):
+            if abs(frequency - centers[chain]) <= _AXON_CUSTOM_MAX_IF_HZ:
+                plan.multi_sf_channels.append(ChannelConfig(frequency_hz=frequency, rf_chain=chain))
+                break
+        else:
+            # Disabled slots get zero IF offset so no unreachable frequency
+            # is passed to the HAL, while their IF indexes remain stable.
+            plan.multi_sf_channels.append(ChannelConfig(
+                frequency_hz=centers[preferred_chain], rf_chain=preferred_chain, enabled=False,
+            ))
+            logger.info("AXON passive IF%d %.4f MHz outside custom RF windows; disabled",
+                        len(plan.multi_sf_channels) - 1, frequency / 1e6)
+    return plan
 
 
 def _build_centered_plan(

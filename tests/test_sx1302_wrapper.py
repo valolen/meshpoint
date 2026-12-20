@@ -236,5 +236,38 @@ class TestReceiveBatchSize(unittest.TestCase):
         self.assertEqual(args[0], LGW_PKT_MAX)
 
 
+class TestAxonCustomPlanHAL(unittest.TestCase):
+    def test_custom_plan_configures_valid_ifs_and_actual_offset(self):
+        from unittest.mock import patch
+        from src.hal.concentrator_config import ConcentratorChannelPlan
+
+        for bandwidth, expected_offset in ((250, -75000), (500, 0)):
+            with self.subTest(bandwidth=bandwidth), patch.dict("os.environ", {
+                "MESHPOINT_MULTICHANNEL_RX": "1",
+                "MESHPOINT_RF0_OFFSET_HZ": "-75000",
+            }, clear=True):
+                plan = ConcentratorChannelPlan.from_radio_config("EU_868", 868.125, 11, bandwidth)
+                wrapper = _build_wrapper()
+                wrapper._lib.lgw_board_setconf.return_value = 0
+                wrapper._lib.lgw_rxrf_setconf.return_value = 0
+                configured = {}
+
+                def set_if(index, ptr):
+                    conf = ptr._obj
+                    configured[index] = (conf.enable, conf.rf_chain, conf.freq_hz)
+                    return 0
+
+                wrapper._lib.lgw_rxif_setconf.side_effect = set_if
+                wrapper.configure(plan)
+                self.assertEqual(configured[8], (True, 0, -expected_offset))
+                self.assertEqual(wrapper._channel_snapshot["rf0_offset_hz"], expected_offset)
+                self.assertEqual(wrapper._channel_snapshot["channels"][8]["frequency_hz"], 868_125_000)
+                for i in range(8):
+                    enabled, _, offset = configured[i]
+                    self.assertLessEqual(abs(offset), 400_000)
+                    if not enabled:
+                        self.assertEqual(offset, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

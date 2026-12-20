@@ -273,7 +273,9 @@ class SX1302Wrapper:
         self._channel_snapshot = dict(
             rf_centers_hz=centers, channels=channels,
             multichannel_rx=os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1",
-            rf0_offset_hz=int(os.getenv("MESHPOINT_RF0_OFFSET_HZ", "0")) if os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1" else 0,
+            rf0_offset_hz=(plan.radio_0_freq_hz - plan.single_sf_channel.frequency_hz
+                           if os.getenv("MESHPOINT_MULTICHANNEL_RX") == "1"
+                           and plan.single_sf_channel else 0),
             multisf_mask=int(mask_value, 0) if mask_value is not None else None,
             multisf_preamble=self._multi_sf_preamble,
         )

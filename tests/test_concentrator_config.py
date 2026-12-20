@@ -172,6 +172,11 @@ class TestAxonRfOffset(unittest.TestCase):
         with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
                                        "MESHPOINT_RF0_OFFSET_HZ": "0"}):
             baseline = ConcentratorChannelPlan.from_radio_config("EU_868", 869.525)
+        self.assertEqual([(c.frequency_hz, c.rf_chain) for c in baseline.multi_sf_channels], [
+            (869_462_500, 0), (869_587_500, 0), (867_900_000, 1), (868_100_000, 1),
+            (868_300_000, 1), (868_500_000, 1), (868_700_000, 1), (869_000_000, 0),
+        ])
+        self.assertTrue(all(c.enabled for c in baseline.multi_sf_channels))
         for offset in (-75000, 0, 75000):
             with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
                                            "MESHPOINT_RF0_OFFSET_HZ": str(offset)}):
@@ -187,6 +192,55 @@ class TestAxonRfOffset(unittest.TestCase):
                                        "MESHPOINT_RF0_OFFSET_HZ": "1000000"}):
             with self.assertRaises(ValueError):
                 ConcentratorChannelPlan.from_radio_config("EU_868", 869.525)
+
+    def test_custom_frequency_keeps_primary_and_in_range_passive_channels(self):
+        from unittest.mock import patch
+        for frequency in (868.125, 868.375, 869.0, 869.525):
+            for offset in (-75000, 0, 75000):
+                with self.subTest(frequency=frequency, offset=offset), patch.dict(
+                    "os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                   "MESHPOINT_RF0_OFFSET_HZ": str(offset)}
+                ):
+                    plan = ConcentratorChannelPlan.from_radio_config("EU_868", frequency, 9, 250)
+                    primary = int(frequency * 1_000_000)
+                    self.assertEqual(plan.single_sf_channel.frequency_hz, primary)
+                    self.assertEqual(plan.single_sf_channel.spreading_factor, 9)
+                    self.assertEqual(plan.radio_0_freq_hz, primary + offset)
+                    self.assertEqual(plan.radio_1_freq_hz, 868_300_000)
+                    self.assertEqual(len(plan.multi_sf_channels), 8)
+                    centers = (plan.radio_0_freq_hz, plan.radio_1_freq_hz)
+                    for ch in plan.multi_sf_channels:
+                        if ch.enabled:
+                            self.assertLessEqual(abs(ch.frequency_hz - centers[ch.rf_chain]), 400_000)
+                        else:
+                            self.assertEqual(ch.frequency_hz, centers[ch.rf_chain])
+                    self.assertTrue(all(ch.enabled for ch in plan.multi_sf_channels[2:7]))
+
+    def test_custom_longfast_keeps_selected_frequency(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                       "MESHPOINT_RF0_OFFSET_HZ": "-75000"}):
+            plan = ConcentratorChannelPlan.from_radio_config("EU_868", 868.125)
+        self.assertEqual(plan.single_sf_channel.frequency_hz, 868_125_000)
+        self.assertEqual(plan.radio_0_freq_hz, 868_050_000)
+        self.assertEqual(plan.single_sf_channel.bandwidth_khz, 250)
+        self.assertEqual(plan.single_sf_channel.spreading_factor, 11)
+        self.assertEqual([c.enabled for c in plan.multi_sf_channels],
+                         [False, False, True, True, True, True, True, False])
+
+    def test_bw500_uses_zero_service_if(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1",
+                                       "MESHPOINT_RF0_OFFSET_HZ": "-75000"}):
+            plan = ConcentratorChannelPlan.from_radio_config("EU_868", 868.375, 7, 500)
+        self.assertEqual(plan.single_sf_channel.bandwidth_khz, 500)
+        self.assertEqual(plan.radio_0_freq_hz, 868_375_000)
+
+    def test_experimental_out_of_band_rejected(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"MESHPOINT_MULTICHANNEL_RX": "1"}):
+            with self.assertRaises(ValueError):
+                ConcentratorChannelPlan.from_radio_config("EU_868", 900.0)
 
 
 if __name__ == "__main__":

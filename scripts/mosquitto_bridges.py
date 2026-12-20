@@ -16,11 +16,14 @@ CONF = Path("/etc/mosquitto/conf.d/90-axon-bridges.conf")
 MAIN = Path("/etc/mosquitto/mosquitto.conf")
 LOCK = Path("/run/meshpoint-mosquitto-bridges.lock")
 MARKER = "# AXON setting: "
+MODE_MARKER = "# AXON managed mode: "
+TOPIC_MARKER = "# AXON inherited topic: "
 MAX_CUSTOM = 8
 ROLE = re.compile(r"(?:global|ukraine|custom-[0-9a-f]{12})")
 PREFIX = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+/2/(?:e|json)/[A-Za-z0-9_.-]+/")
 HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 TOKEN = re.compile(r"[!-~]{0,512}")
+EXACT_TOPIC = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*/2/(?:(?:e|json|c)/[A-Za-z0-9_.-]+/![0-9a-fA-F]{8}|map/)")
 
 
 class BridgeError(Exception):
@@ -50,9 +53,22 @@ def validate(payload, previous):
     # Keep Global first regardless of submission order.
     for role in ("global", *(key for key in payload if key != "global")):
         raw = payload[role]
-        if not isinstance(raw, dict) or set(raw) != set(default_row(role)):
+        fields = set(default_row(role))
+        if not isinstance(raw, dict) or (set(raw) != fields and
+                not (role == "global" and set(raw) == fields | {"topics"})):
             raise BridgeError("Invalid bridge fields.")
         row = dict(raw)
+        if "topics" in row:
+            topics = row["topics"]
+            if not isinstance(topics, list) or len(topics) > 128 or any(
+                not isinstance(topic, str) or len(topic) > 512 or
+                not EXACT_TOPIC.fullmatch(topic)
+                for topic in topics
+            ):
+                raise BridgeError("Invalid inherited Global topic.")
+            row["topics"] = list(dict.fromkeys(topics))
+            if row["enabled"] and not row["topics"]:
+                raise BridgeError("Global requires at least one enabled MQTT publication.")
         if not isinstance(row["name"], str):
             raise BridgeError("Invalid broker name.")
         row["name"] = row["name"].strip()
@@ -82,8 +98,9 @@ def validate(payload, previous):
         for field in ("local_prefix", "remote_prefix"):
             if row[field] and not PREFIX.fullmatch(row[field]):
                 raise BridgeError("Use a full topic prefix: msh/REGION/2/e/CHANNEL/.")
-        if row["enabled"] and not all(row[k] for k in ("host", "local_prefix", "remote_prefix")):
-            raise BridgeError("Enabled bridges require a host and both topic prefixes.")
+        if row["enabled"] and (not row["host"] or
+                ("topics" not in row and not all(row[k] for k in ("local_prefix", "remote_prefix")))):
+            raise BridgeError("Enabled bridges require a host and topic filters.")
         result[role] = row
     return result
 
@@ -93,13 +110,19 @@ def client_id(role):
     return "axon-" + hashlib.sha256(identity.encode()).hexdigest()[:12] + "-" + role
 
 
-def render(rows):
+def render(rows, mode=None):
     lines = ["# Managed by Meshpoint AXON; edit through Configuration > MQTT."]
+    if mode is not None:
+        lines.append(MODE_MARKER + ("true" if mode else "false"))
     for role, row in rows.items():
         for field, value in row.items():
-            lines.append(MARKER + json.dumps([role, field, value], ensure_ascii=True, separators=(",", ":")))
+            if field == "topics":
+                lines.append(MARKER + json.dumps([role, field, []], separators=(",", ":")))
+                lines.extend(TOPIC_MARKER + json.dumps(topic, ensure_ascii=True) for topic in value)
+            else:
+                lines.append(MARKER + json.dumps([role, field, value], ensure_ascii=True, separators=(",", ":")))
     for role, row in rows.items():
-        if not row["enabled"]:
+        if mode is False or not row["enabled"]:
             continue
         lines += ["", f"connection axon-{role}",
                   f"address {row['host']}:{row['port']}",
@@ -107,8 +130,11 @@ def render(rows):
                   "bridge_protocol_version mqttv311", "try_private false",
                   "cleansession true", "start_type automatic",
                   "notifications true", "notifications_local_only true",
-                  f"notification_topic $SYS/axon/bridge/{role}/state",
-                  f"topic + out 0 {row['local_prefix']} {row['remote_prefix']}"]
+                  f"notification_topic $SYS/axon/bridge/{role}/state"]
+        if "topics" in row:
+            lines += [f"topic {topic} out 1" for topic in row["topics"]]
+        else:
+            lines.append(f"topic + out 0 {row['local_prefix']} {row['remote_prefix']}")
         if row["username"]:
             lines.append(f"remote_username {row['username']}")
         if row["password"]:
@@ -145,6 +171,11 @@ def read():
             if field in row:
                 raise BridgeError("Invalid managed bridge fragment.")
             row[field] = value
+        elif line.startswith(TOPIC_MARKER):
+            topics = data.get("global", {}).get("topics")
+            if not isinstance(topics, list):
+                raise BridgeError("Invalid inherited Global topics.")
+            topics.append(json.loads(line[len(TOPIC_MARKER):]))
     if "global" not in data:
         raise BridgeError("Existing bridge fragment is not AXON-managed; refusing to overwrite.")
     # Migrate the previous fixed Global/Ukraine format in memory. Preserve
@@ -162,15 +193,25 @@ def read():
     return validate(data, defaults())
 
 
-def public_status(rows):
+def read_mode():
+    if not CONF.exists():
+        return None
+    for line in CONF.read_text().splitlines():
+        if line.startswith(MODE_MARKER):
+            return line[len(MODE_MARKER):] == "true"
+    return None
+
+
+def public_status(rows, mode=None):
     present = installed()
     active = present and running()
     visible = {}
     for role, row in rows.items():
         val = {k: v for k, v in row.items() if k != "password"}
         val["password_set"] = bool(row["password"])
-        val["state"] = "disabled" if not row["enabled"] else ("unknown" if active else "offline")
-        if row["enabled"] and active:
+        enabled = row["enabled"] and mode is not False
+        val["state"] = "disabled" if not enabled else ("unknown" if active else "offline")
+        if enabled and active:
             try:
                 proc = run("/usr/bin/mosquitto_sub", "-h", "127.0.0.1", "-p", "1883",
                            "-t", f"$SYS/axon/bridge/{role}/state", "-C", "1", "-W", "1", timeout=3)
@@ -179,7 +220,7 @@ def public_status(rows):
             except (OSError, subprocess.TimeoutExpired):
                 pass
         visible[role] = val
-    return {"installed": present, "running": active, "bridges": visible}
+    return {"installed": present, "running": active, "bridges": visible, "mode": mode}
 
 
 def atomic_write(content):
@@ -205,10 +246,24 @@ def apply(payload):
     ):
         raise BridgeError("Mosquitto must include /etc/mosquitto/conf.d.")
     previous = read()
+    mode = None
+    if isinstance(payload, dict) and set(payload) == {"mode", "global", "custom"}:
+        mode = payload["mode"]
+        if type(mode) is not bool:
+            raise BridgeError("Invalid bridge mode.")
+        custom = payload["custom"]
+        if custom is None:
+            custom = {role: row for role, row in previous.items() if role != "global"}
+        if not isinstance(custom, dict) or "global" in custom:
+            raise BridgeError("Invalid custom bridge definitions.")
+        payload = {"global": payload["global"], **custom}
     rows = validate(payload, previous)
     old = CONF.read_bytes() if CONF.exists() else None
     was_running = running()
-    atomic_write(render(rows))
+    content = render(rows, mode)
+    if old == content and was_running:
+        return public_status(rows, mode)
+    atomic_write(content)
     try:
         if run("/usr/bin/systemctl", "restart", "mosquitto").returncode or not running():
             raise BridgeError("Mosquitto did not start.")
@@ -225,7 +280,7 @@ def apply(payload):
             restored = False
         raise BridgeError("Apply failed; previous fragment restored. " +
                           ("Previous broker state restored." if restored else "Check mosquitto service manually.")) from None
-    return public_status(rows)
+    return public_status(rows, mode)
 
 
 def main():
@@ -235,7 +290,7 @@ def main():
         with LOCK.open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if sys.argv[1] == "status":
-                result = public_status(read())
+                result = public_status(read(), read_mode())
             else:
                 raw = sys.stdin.read(32769)
                 if len(raw) > 32768:
@@ -253,4 +308,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
 

@@ -9,7 +9,7 @@ test('bridge save sends arbitrary independent settings and keeps untouched passw
     const requests = [];
     const context = {window: {}, fetch: async (url, init) => {
         requests.push([url, JSON.parse(init.body)]);
-        return {ok: true, json: async () => ({installed: true, running: true, bridges: {}})};
+        return {ok: true, json: async () => ({installed: true, running: true, bridges: {}, mode: true})};
     }};
     vm.runInNewContext(source, context);
     const card = new context.window.MqttConfigCard({});
@@ -24,7 +24,7 @@ test('bridge save sends arbitrary independent settings and keeps untouched passw
         return {dataset: {bridgeRole: role}, querySelector: selector =>
             fields[selector.match(/"([^"]+)"/)[1]]};
     };
-    const save = {disabled: false};
+    const save = {disabled: false, checked: true};
     card._bridgeLoaded = true;
     card._bridgeForm = {
         querySelectorAll: () => [makeBox('global', '', false), makeBox('ukraine', '', true), makeBox('custom-abcdef123456', '', false)],
@@ -35,13 +35,13 @@ test('bridge save sends arbitrary independent settings and keeps untouched passw
     await card._saveBridges();
     assert.equal(requests.length, 1);
     assert.equal(requests[0][0], '/api/config/mqtt/bridges');
-    assert.equal(requests[0][1].global.password, null);
-    assert.equal(requests[0][1].global.name, 'Global');
-    assert.equal(requests[0][1].ukraine.name, 'Community');
-    assert.equal(requests[0][1]['custom-abcdef123456'].name, 'Other');
-    assert.equal(requests[0][1].ukraine.password, '');
-    assert.equal(requests[0][1].ukraine.port, 8883);
-    assert.notEqual(requests[0][1].global.host, requests[0][1].ukraine.host);
+    assert.equal(requests[0][1].mode, true);
+    assert.equal(requests[0][1].custom.global, undefined);
+    assert.equal(requests[0][1].custom.ukraine.name, 'Community');
+    assert.equal(requests[0][1].custom['custom-abcdef123456'].name, 'Other');
+    assert.equal(requests[0][1].custom.ukraine.password, '');
+    assert.equal(requests[0][1].custom.ukraine.port, 8883);
+    assert.notEqual(requests[0][1].custom['custom-abcdef123456'].host, requests[0][1].custom.ukraine.host);
 });
 
 
@@ -51,6 +51,7 @@ test('custom cards have editable name and Remove, Global stays fixed', () => {
     const card = new context.window.MqttConfigCard({});
     assert.match(card._bridgeFields('global'), /Global broker/);
     assert.doesNotMatch(card._bridgeFields('global'), /data-bridge-remove/);
+    assert.doesNotMatch(card._bridgeFields('global'), /data-bridge="password"/);
     assert.match(card._bridgeFields('custom-abcdef123456'), /data-bridge="name"/);
     assert.match(card._bridgeFields('custom-abcdef123456'), /data-bridge-remove/);
     assert.doesNotMatch(card._bridgeFields('ukraine'), /Ukraine broker/);
@@ -90,3 +91,4 @@ test('adding a broker creates a disabled draft with a stable unique identifier',
     assert.equal(state.textContent, 'Not applied');
     assert.equal(added, true);
 });
+

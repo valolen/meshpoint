@@ -248,6 +248,7 @@ class MqttConfig:
     # Per-channel MQTT policy; absent entries retain legacy uplink settings.
     channel_settings: dict[str, dict] = field(default_factory=dict)
     enabled: bool = False
+    bridges_enabled: bool = False  # Use local Mosquitto with inherited Global broker.
     broker: str = "mqtt.meshtastic.org"
     port: int = 1883
     username: str = "meshdev"
@@ -645,3 +646,4 @@ def validate_activation(config: AppConfig) -> None:
         print("  Generate a new key at https://meshradar.io\n")
         print("  Then run:  meshpoint setup\n")
         sys.exit(1)
+

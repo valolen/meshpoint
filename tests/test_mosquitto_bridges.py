@@ -188,3 +188,43 @@ class MosquittoBridgeTests(unittest.TestCase):
                 rows["ukraine"].pop("name")
                 path.write_bytes(bridge.render(rows))
                 self.assertEqual(list(bridge.read()), ["global"])
+
+
+    def test_inherited_global_multiple_exact_topics_and_mode_off(self):
+        rows = config()
+        rows["global"].update(local_prefix="", remote_prefix="", topics=[
+            "msh/UA_433/2/e/LongFast/!3063f249",
+            "msh/EU_868/LT/2/e/Family/!3063f249",
+            "msh/UA_433/2/map/",
+        ])
+        validated = bridge.validate(rows, {})
+        on = bridge.render(validated, True).decode()
+        self.assertIn("topic msh/UA_433/2/e/LongFast/!3063f249 out 1", on)
+        self.assertIn("topic msh/EU_868/LT/2/e/Family/!3063f249 out 1", on)
+        self.assertIn("topic msh/UA_433/2/map/ out 1", on)
+        off = bridge.render(validated, False).decode()
+        self.assertNotIn("connection axon-", off)
+        self.assertIn("AXON managed mode: false", off)
+        rows["global"]["topics"] = ["msh/#"]
+        with self.assertRaises(bridge.BridgeError):
+            bridge.validate(rows, {})
+
+    def test_managed_sync_preserves_custom_password_and_skips_identical_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bridge.conf"
+            main = Path(directory) / "mosquitto.conf"
+            main.write_text(f"include_dir {directory}\n")
+            rows = config()
+            rows["ukraine"].update(username="user", password="custom-secret")
+            rows["global"].update(local_prefix="", remote_prefix="",
+                                  topics=["msh/UA_433/2/e/LongFast/!3063f249"])
+            path.write_bytes(bridge.render(rows, True))
+            with patch.multiple(bridge, CONF=path, MAIN=main), \
+                 patch.object(bridge, "installed", return_value=True), \
+                 patch.object(bridge, "running", return_value=True), \
+                 patch.object(bridge, "atomic_write") as write, \
+                 patch.object(bridge, "run", return_value=SimpleNamespace(returncode=0, stdout="1")):
+                data = bridge.apply({"mode": True, "global": rows["global"], "custom": None})
+                write.assert_not_called()
+                self.assertEqual(bridge.read()["ukraine"]["password"], "custom-secret")
+                self.assertTrue(data["mode"])

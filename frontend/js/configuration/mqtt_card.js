@@ -149,11 +149,16 @@ class MqttConfigCard {
                 <header class="cfg-card__head">
                     <h3 class="cfg-card__title">MQTT bridges · Mosquitto</h3>
                     <p class="cfg-card__hint">Publish selected local MQTT topics to independent brokers.
-                        Outbound only. Connect the MQTT card above to 127.0.0.1:1883 to use this feature.
-                        Only forward channels you intend to share. Saving restarts Mosquitto, not Meshpoint.</p>
+                        Global inherits the saved MQTT settings above. Bridge mode uses local Mosquitto
+                        for outbound traffic only; remote downlink is not available in this mode.
+                        Only forward channels you intend to share. Changing mode requires a Meshpoint restart.</p>
                 </header>
                 <form class="cfg-form" data-bridge-form>
                     <p class="cfg-status" data-bridge-status aria-live="polite">Loading…</p>
+                    <label class="cfg-field cfg-field--toggle">
+                        <input type="checkbox" data-bridge-mode disabled>
+                        <span class="cfg-field__label">Use MQTT bridges</span>
+                    </label>
                     ${this._bridgeFields('global')}
                     <div class="cfg-form" data-bridge-custom></div>
                     <div class="cfg-card__actions">
@@ -224,6 +229,16 @@ class MqttConfigCard {
     }
 
     _bridgeFields(role) {
+        if (role === 'global') return `
+            <fieldset class="cfg-fieldset" data-bridge-role="global">
+                <legend class="cfg-fieldset__legend">Global broker</legend>
+                <div class="cfg-row">
+                    <code data-bridge-global>Loading…</code>
+                    <span class="cfg-field__hint" data-bridge-state>Unknown</span>
+                </div>
+                <p class="cfg-field__hint">Inherited from the main MQTT settings and channel policies.
+                    Edit the broker and credentials above.</p>
+            </fieldset>`;
         return `
             <fieldset class="cfg-fieldset" data-bridge-role="${role}">
                 <legend class="cfg-fieldset__legend">${role === 'global' ? 'Global broker' : 'Custom broker'}</legend>
@@ -274,6 +289,7 @@ class MqttConfigCard {
         const boxes = this._bridgeForm.querySelectorAll('[data-bridge-role]');
         const count = boxes.length;
         for (const box of boxes) box.disabled = !!this._bridgeBusy;
+        this._bridgeForm.querySelector('[data-bridge-mode]').disabled = !this._bridgeLoaded || this._bridgeBusy;
         this._bridgeForm.querySelector('[data-bridge-add]').disabled =
             !this._bridgeLoaded || count >= 9 || this._bridgeBusy;
         this._bridgeForm.querySelector('[data-bridge-save]').disabled =
@@ -310,6 +326,7 @@ class MqttConfigCard {
         this._bridgeLoaded = true;
         this._bridgeInstalled = data.installed;
         if (fill) {
+            this._bridgeForm.querySelector('[data-bridge-mode]').checked = !!data.mode;
             const roles = Object.keys(data.bridges).filter(role =>
                 /^(?:ukraine|custom-[0-9a-f]{12})$/.test(role));
             this._bridgeForm.querySelector('[data-bridge-custom]').innerHTML =
@@ -322,6 +339,11 @@ class MqttConfigCard {
             if (!box) continue;
             const field = name => box.querySelector('[data-bridge="' + name + '"]');
             box.querySelector('[data-bridge-state]').textContent = row.state;
+            if (role === 'global') {
+                box.querySelector('[data-bridge-global]').textContent =
+                    `${row.host}:${row.port} · ${row.tls ? 'TLS' : 'TCP'} · ${(row.topics || []).length} topics`;
+                continue;
+            }
             if (!fill) continue;
             if (role !== 'global') field('name').value = row.name || 'Custom broker';
             for (const name of ['enabled', 'tls']) field(name).checked = !!row[name];
@@ -332,6 +354,7 @@ class MqttConfigCard {
         }
         this._bridgeStatus(data.installed ? 'success' : 'error',
             !data.installed ? 'Install mosquitto and mosquitto-clients on this host first.' :
+                data.legacy_mode ? 'Legacy bridge settings: apply the desired mode to migrate.' :
                 data.running ? 'Local Mosquitto running.' : 'Local Mosquitto stopped.');
     }
 
@@ -354,15 +377,16 @@ class MqttConfigCard {
 
     async _saveBridges() {
         if (this._bridgeBusy || !this._bridgeLoaded) return;
-        const payload = {};
+        const payload = {mode: this._bridgeForm.querySelector('[data-bridge-mode]').checked, custom: {}};
         for (const box of this._bridgeForm.querySelectorAll('[data-bridge-role]')) {
+            if (box.dataset.bridgeRole === 'global') continue;
             const field = name => box.querySelector('[data-bridge="' + name + '"]');
             const row = {name: box.dataset.bridgeRole === 'global' ? 'Global' : field('name').value.trim()};
             for (const name of ['enabled', 'tls']) row[name] = field(name).checked;
             for (const name of ['host', 'username', 'local_prefix', 'remote_prefix']) row[name] = field(name).value.trim();
             row.port = Number(field('port').value);
             row.password = field('clear').checked ? '' : field('password').value || null;
-            payload[box.dataset.bridgeRole] = row;
+            payload.custom[box.dataset.bridgeRole] = row;
         }
         this._bridgeBusy = true;
         this._syncBridgeButtons();
@@ -374,6 +398,10 @@ class MqttConfigCard {
             const data = await res.json();
             if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Bridge apply failed.');
             this._bridgeRender(data);
+            if (data.restart_required) {
+                this._bridgeStatus('success', 'Saved. Restart Meshpoint to apply the new connection mode.');
+                this._api.signalRestart('MQTT connection mode changed.');
+            }
         } catch (e) {
             this._bridgeStatus('error', e.message || 'Bridge apply failed.');
         } finally {
@@ -615,6 +643,7 @@ class MqttConfigCard {
             if (this._pass) this._pass.value = '';
             this._api.signalRestart('MQTT settings updated.');
             if (result.mqtt) this._renderPreviews();
+            if (this._bridgeForm) this._loadBridges(false);
         } else {
             this._setStatus('error', 'Save failed.');
         }
@@ -628,5 +657,6 @@ class MqttConfigCard {
 }
 
 window.MqttConfigCard = MqttConfigCard;
+
 
 

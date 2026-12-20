@@ -307,36 +307,42 @@ do not overlap meaningfully.
 - [FAQ > Do I have to use the Meshradar cloud?](FAQ.md#do-i-have-to-use-the-meshradar-cloud)
 
 
-### AXON: local Mosquitto and multiple outbound bridges
+### AXON: optional local Mosquitto with inherited Global broker
 
 Optional on Debian/Bobcat: install the distribution packages once as root,
-`apt install mosquitto mosquitto-clients`. In **Configuration → MQTT**,
-the **MQTT bridges · Mosquitto** card has a permanent Global profile and up to
-eight named custom brokers (**+ Add custom broker**). All newly added profiles
-start disabled. Remove custom profiles and apply changes to save. Existing configured
-Ukraine profiles are preserved as named custom brokers; an untouched default is omitted.
-Set each broker's hostname, port, credentials,
-TLS and exact local/remote channel topic prefixes. The trailing slash is required;
-the gateway ID is matched using a single-level wildcard. For example,
-`msh/EU_868/2/e/LongFast/` can be forwarded unchanged or remapped to a
-community-specific prefix. Obtain the actual custom broker address, credentials and topic prefix from its
-administrators. There is no bundled secret.
+`apt install mosquitto mosquitto-clients`. Keep the actual external broker
+address, credentials, TLS and MQTT channel settings in the normal MQTT card.
+With **Use MQTT bridges** disabled, Meshpoint connects directly as before.
+Enable it under **MQTT bridges · Mosquitto**, apply and restart Meshpoint.
+The publisher then connects to local Mosquitto at `127.0.0.1:1883` without
+external credentials (the default local-only listener is required).
 
-Apply creates only `/etc/mosquitto/conf.d/90-axon-bridges.conf` (root:mosquitto,
-0640), restarts Mosquitto and restores the prior fragment if the service fails.
-The standard Debian include_dir must already exist. No listener or access policy
-is modified. Remote connection status uses local bridge notification topics;
-unknown means the local status subscription was unavailable, not necessarily
-a failed remote connection. A running local service does not guarantee authentication
-to a remote broker. Only administrators can access the management API.
-Saved passwords are never returned; re-enter them when changing connection details.
-Use TLS when supported; an unencrypted connection exposes credentials and data.
+Global is read-only and inherits the saved broker, credentials and TLS,
+plus the exact allowed channel topics, JSON mirror, MeshCore and optional
+official map report. The generated filters use this Meshpoint's gateway ID
+except the map report, which has a fixed topic. Channel policies remain in
+effect. Home Assistant discovery/state stays on the local broker in bridge mode;
+remote downlink is not forwarded. Direct mode retains its original behaviour.
+Only the system TLS trust store is supported in bridge mode; no TLS verification
+bypass or arbitrary CA path is permitted. A misconfigured bridge does not
+automatically fall back to direct publishing.
 
-After the bridge is configured, set the existing MQTT card to the local broker
-(`127.0.0.1:1883`, TLS off for the default local-only broker) and restart Meshpoint
-as usual. Its per-channel uplink policy is still required. The managed bridges
-are outbound only: no remote messages are imported, cross-forwarded, or transmitted
-over RF. Only the selected channel/format is forwarded per broker; the map report
-and other channels are not automatically exported. Do not select private channels
-or publish locations unless you intend to share them with that broker's operators.
+Use **+ Add custom broker** to create up to eight named independent outbound
+profiles. Custom brokers start disabled and each has a selected channel/format
+prefix with optional remapping. Existing configured Ukraine profiles are
+retained as named custom brokers; an untouched default is omitted. Removing a
+profile takes effect after Apply. Mode off keeps custom settings but disables
+all managed forwarding. Changing mode requires a Meshpoint restart.
+An old manually configured local-host MQTT address must be changed back to
+the intended external broker before enabling managed mode.
 
+Apply manages only `/etc/mosquitto/conf.d/90-axon-bridges.conf` (root:mosquitto,
+0640) and restores the previous fragment on Mosquitto start failure. Changes
+to the main MQTT and channel settings are reconciled on the next Meshpoint
+restart. An identical bridge configuration does not restart an active Mosquitto.
+The standard Debian include_dir must exist; listener or access policy is not
+modified. Remote status uses local notifications; a running local broker does
+not guarantee authentication to the remote broker. Only administrators can
+access management APIs. Passwords are never returned or written to audit logs.
+Use TLS when supported. Do not select private channels or share locations
+unless you intend to publish them to that broker's operators.

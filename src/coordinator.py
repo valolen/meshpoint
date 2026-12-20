@@ -18,6 +18,7 @@ from src.radio.presets import MODEM_PRESETS, REGION_DEFAULTS, preset_from_params
 from src.relay.map_report import MapReportData
 from src.relay.meshtastic_transmitter import MeshtasticTransmitter
 from src.relay.mqtt_publisher import MqttPublisher
+from src.relay.mqtt_bridge_mode import apply_managed_bridges, local_publisher_config
 from src.relay.relay_manager import RelayManager
 from src.storage.database import DatabaseManager
 from src.storage.node_repository import NodeRepository
@@ -680,7 +681,19 @@ class PipelineCoordinator:
         )
 
     def _setup_mqtt(self) -> None:
-        if not self._config.mqtt.enabled:
+        mqtt = self._config.mqtt
+        if mqtt.bridges_enabled:
+            try:
+                # Reconcile the inherited Global profile on every startup,
+                # including changes saved through Channels and direct YAML.
+                apply_managed_bridges(mqtt, self._config.device.device_name, True,
+                                      private_names=self._config.meshtastic.channel_keys)
+                mqtt = local_publisher_config(mqtt)
+            except Exception:
+                logger.warning("MQTT bridge setup failed; not falling back to direct publishing")
+                self._mqtt = None
+                return
+        if not mqtt.enabled:
             logger.info(
                 f" {CYAN}--{RESET} {DIM}MQTT{RESET}     disabled"
             )
@@ -688,7 +701,7 @@ class PipelineCoordinator:
         try:
             device_name = self._config.device.device_name
             self._mqtt = MqttPublisher(
-                self._config.mqtt,
+                mqtt,
                 device_name,
                 channel_keys=self._config.meshtastic.channel_keys or None,
                 node_id=self._config.transmit.node_id,
@@ -738,3 +751,4 @@ class PipelineCoordinator:
         logger.info(
             f" {CYAN}--{RESET} {color}LOCATION{RESET} {detail}"
         )
+

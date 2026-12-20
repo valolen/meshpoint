@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import subprocess
 import re
 from typing import Literal
 
@@ -23,6 +22,7 @@ from src.api.auth.dependencies import require_admin
 from src.api.auth.jwt_session import SessionClaims
 from src.config import AppConfig, MqttConfig, save_section_to_yaml
 from src.relay.mqtt_publisher import MqttPublisher, _resolve_gateway_id
+from src.relay.mqtt_bridge_mode import BridgeModeError, apply_managed_bridges, inherited_global, run_bridge_helper
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,7 @@ def build_mqtt_status(mqtt: MqttConfig, device_name: str) -> dict:
     )
     return {
         "enabled": mqtt.enabled,
+        "bridges_enabled": mqtt.bridges_enabled,
         "broker_host": mqtt.broker,
         "broker_port": mqtt.port,
         "username": mqtt.username,
@@ -305,30 +306,28 @@ async def update_mqtt(
     }
 
 
-# Fixed root helper: never pass credentials on the command line or log its stderr.
-def _run_mosquitto_bridge(action: str, payload: dict | None = None) -> dict:
-    if action not in ("status", "apply"):
-        raise ValueError("Invalid bridge operation")
-    try:
-        proc = subprocess.run(
-            ["/usr/bin/sudo", "-n", "/usr/bin/python3", "-I",
-             "/opt/meshpoint/scripts/mosquitto_bridges.py", action],
-            input=json.dumps(payload) if payload is not None else "",
-            text=True, capture_output=True, timeout=75, check=False,
-        )
-        data = json.loads(proc.stdout)
-        if not isinstance(data, dict):
-            raise ValueError("Invalid helper response")
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        raise HTTPException(503, "Mosquitto bridge helper unavailable; check installation and sudoers.") from None
-    if proc.returncode or "error" in data:
-        raise HTTPException(400, data.get("error", "Mosquitto bridge operation failed."))
+def _bridge_view(data: dict) -> dict:
+    mqtt = _config.mqtt
+    row = inherited_global(mqtt, _config.device.device_name, False, _config.meshtastic.channel_keys)
+    row["password_set"] = bool(row.pop("password"))
+    row["enabled"] = bool(mqtt.enabled)
+    old = data["bridges"].get("global", {})
+    legacy = data.get("mode") is None and any(item.get("enabled") for item in data["bridges"].values())
+    row["state"] = old.get("state", "unknown") if mqtt.bridges_enabled else "direct"
+    data["bridges"]["global"] = row
+    data["legacy_mode"] = legacy
+    data["mode"] = mqtt.bridges_enabled
     return data
 
 
 @router.get("/mqtt/bridges")
 async def get_mqtt_bridges(_claims: SessionClaims = Depends(require_admin)):
-    return await asyncio.to_thread(_run_mosquitto_bridge, "status")
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
+    try:
+        return _bridge_view(await asyncio.to_thread(run_bridge_helper, "status"))
+    except BridgeModeError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @router.put("/mqtt/bridges")
@@ -337,14 +336,42 @@ async def update_mqtt_bridges(
     _claims: SessionClaims = Depends(require_admin),
     audit: AuditLogWriter = Depends(get_audit_writer),
 ):
+    if _config is None:
+        raise HTTPException(503, "Config not loaded")
     try:
         body = await request.body()
         if len(body) > 32768:
             raise ValueError()
         payload = json.loads(body)
-        if not isinstance(payload, dict):
+        if (not isinstance(payload, dict) or set(payload) != {"mode", "custom"}
+                or type(payload["mode"]) is not bool or not isinstance(payload["custom"], dict)
+                or "global" in payload["custom"]):
             raise ValueError()
     except ValueError:
         raise HTTPException(400, "Invalid bridge settings.") from None
-    with audit.timed_action(user=_claims.subject, action="config.mqtt_bridges_update", params={}):
-        return await asyncio.to_thread(_run_mosquitto_bridge, "apply", payload)
+    mqtt = _config.mqtt
+    mode = payload["mode"]
+    old_mode = mqtt.bridges_enabled
+    if mode and not mqtt.enabled:
+        raise HTTPException(400, "Enable and save MQTT before enabling bridge mode.")
+    with audit.timed_action(user=_claims.subject, action="config.mqtt_bridges_update", params={"mode": mode}):
+        try:
+            if mode != old_mode:
+                save_section_to_yaml("mqtt", {"bridges_enabled": mode})
+            try:
+                result = await asyncio.to_thread(
+                    apply_managed_bridges, mqtt, _config.device.device_name, mode, payload["custom"],
+                    _config.meshtastic.channel_keys,
+                )
+            except Exception:
+                if mode != old_mode:
+                    save_section_to_yaml("mqtt", {"bridges_enabled": old_mode})
+                raise
+            mqtt.bridges_enabled = mode
+        except BridgeModeError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except PermissionError:
+            raise HTTPException(403, "Cannot write MQTT bridge mode to local.yaml.") from None
+    result = _bridge_view(result)
+    result["restart_required"] = mode != old_mode
+    return result

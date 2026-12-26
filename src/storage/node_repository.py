@@ -72,8 +72,7 @@ class NodeRepository:
         rf_exists = """EXISTS (SELECT 1 FROM packets p
             WHERE p.source_id = nodes.node_id AND p.protocol = nodes.protocol
             AND p.capture_source <> 'mqtt' AND COALESCE(p.via_mqtt, 0) = 0)"""
-        # A node heard only online may move; for RF-known nodes keep existing
-        # RF metadata, but fill missing coordinates/name from MQTT.
+        # RF identity remains authoritative; position has a separate freshness policy.
         fields = ("long_name", "short_name", "hardware_model", "firmware_version", "role")
         updates = ", ".join(
             f"{field} = CASE WHEN {rf_exists} THEN COALESCE(NULLIF(nodes.{field}, ''), excluded.{field}) "
@@ -82,7 +81,25 @@ class NodeRepository:
         )
         valid_position = """excluded.latitude IS NOT NULL AND excluded.longitude IS NOT NULL
             AND excluded.latitude BETWEEN -90 AND 90 AND excluded.longitude BETWEEN -180 AND 180"""
-        replace_position = f"({valid_position}) AND (NOT {rf_exists} OR nodes.latitude IS NULL OR nodes.longitude IS NULL)"
+        # Use stored POSITION observations, not the node's last_heard (which
+        # can advance on unrelated telemetry/text/NodeInfo). MQTT rebroadcast
+        # over RF must not extend the RF position's 24-hour priority.
+        payload = "CASE WHEN json_valid(p.decoded_payload) THEN p.decoded_payload ELSE '{}' END"
+        position_observation = f"""p.source_id = nodes.node_id AND p.protocol = nodes.protocol
+            AND p.packet_type = 'position' AND p.decrypted = 1
+            AND json_type({payload}, '$.latitude') IN ('integer', 'real')
+            AND json_type({payload}, '$.longitude') IN ('integer', 'real')
+            AND json_extract({payload}, '$.latitude') BETWEEN -90 AND 90
+            AND json_extract({payload}, '$.longitude') BETWEEN -180 AND 180"""
+        recent_rf_position = f"""EXISTS (SELECT 1 FROM packets p
+            WHERE {position_observation}
+            AND p.capture_source <> 'mqtt' AND COALESCE(p.via_mqtt, 0) = 0
+            AND julianday(p.timestamp) > julianday(excluded.last_heard, '-1 day'))"""
+        newer_position = f"""EXISTS (SELECT 1 FROM packets p
+            WHERE {position_observation}
+            AND julianday(p.timestamp) > julianday(excluded.last_heard))"""
+        replace_position = f"""({valid_position}) AND NOT {newer_position}
+            AND (NOT {recent_rf_position} OR nodes.latitude IS NULL OR nodes.longitude IS NULL)"""
         updates += ", " + ", ".join(
             f"{field} = CASE WHEN {replace_position} THEN excluded.{field} ELSE nodes.{field} END"
             for field in ("latitude", "longitude", "altitude")

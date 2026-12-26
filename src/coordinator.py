@@ -580,6 +580,13 @@ class PipelineCoordinator:
         )
         node_update = decoder.extract_node_update(packet)
         if node_update:
+            # RF copies of MQTT positions are still MQTT-origin observations:
+            # keep them in the roster without bypassing RF position freshness
+            # or treating their coordinates as a direct RF location.
+            if (packet.protocol == Protocol.MESHTASTIC
+                    and packet.packet_type == PacketType.POSITION and packet.via_mqtt):
+                await self._node_repo.upsert_mqtt(node_update)
+                return
             await self._node_repo.upsert(node_update)
             self._last_node_update[node_update.node_id] = node_update
             # A key-only MeshCore advert must not replace contact-enriched
@@ -650,6 +657,7 @@ class PipelineCoordinator:
         if (
             packet.signal
             and packet.source_id
+            and not packet.via_mqtt
             and self._config.device.latitude is not None
             and self._config.device.longitude is not None
         ):

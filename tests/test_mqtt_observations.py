@@ -111,3 +111,69 @@ class MqttObservationsTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.packets.insert_mqtt_once(p))
         p.timestamp += timedelta(hours=2)
         self.assertTrue(await self.packets.insert_mqtt_once(p))
+
+    async def observe_position(self, at, lat, lon, *, source="mqtt", via_mqtt=None,
+                               packet_id="12345678", altitude=None):
+        p = self.packet(packet_id, source)
+        p.timestamp = at
+        p.decoded_payload = {"latitude": lat, "longitude": lon, "altitude": altitude}
+        if via_mqtt is not None:
+            p.via_mqtt = via_mqtt
+        await self.packets.insert(p)
+        n = Node(p.source_id, latitude=lat, longitude=lon, altitude=altitude, last_heard=at)
+        if p.via_mqtt or source == "mqtt":
+            await self.nodes.upsert_mqtt(n)
+        else:
+            await self.nodes.upsert(n)
+        return await self.nodes.get_by_id(p.source_id)
+
+    async def test_rf_position_priority_expires_at_24_hours(self):
+        rf_at = self.now - timedelta(days=1)
+        await self.observe_position(rf_at, 54.0, 25.0, source="concentrator", altitude=150)
+        n = await self.observe_position(self.now - timedelta(seconds=1), 48.0, 26.0)
+        self.assertEqual((n.latitude, n.longitude, n.altitude), (54.0, 25.0, 150))
+        n = await self.observe_position(self.now, 48.1, 26.1)
+        self.assertEqual((n.latitude, n.longitude, n.altitude), (48.1, 26.1, None))
+        n = await self.observe_position(self.now + timedelta(seconds=1), 48.2, 26.2)
+        self.assertEqual((n.latitude, n.longitude), (48.2, 26.2))
+        n = await self.observe_position(self.now - timedelta(seconds=2), 47.0, 24.0)
+        self.assertEqual((n.latitude, n.longitude), (48.2, 26.2))
+        n = await self.observe_position(self.now + timedelta(seconds=2), 54.1, 25.1,
+                                        source="concentrator")
+        self.assertEqual((n.latitude, n.longitude), (54.1, 25.1))
+        n = await self.observe_position(self.now + timedelta(seconds=3), 48.3, 26.3)
+        self.assertEqual((n.latitude, n.longitude), (54.1, 25.1))
+
+    async def test_recent_non_position_rf_and_mqtt_echo_do_not_extend_priority(self):
+        await self.observe_position(self.now - timedelta(days=2), 54.0, 25.0,
+                                    source="concentrator")
+        p = self.packet(source="concentrator")
+        p.timestamp = self.now - timedelta(minutes=2)
+        p.packet_type = PacketType.TELEMETRY
+        await self.packets.insert(p)
+        await self.nodes.upsert(Node(p.source_id, last_heard=p.timestamp))
+        p.packet_type = PacketType.POSITION
+        p.decoded_payload = {"latitude": 99, "longitude": 26}
+        await self.packets.insert(p)
+        n = await self.observe_position(self.now - timedelta(minutes=1), 48.1, 26.1,
+                                        source="concentrator", via_mqtt=True)
+        self.assertEqual((n.latitude, n.longitude), (48.1, 26.1))
+        n = await self.observe_position(self.now, 48.2, 26.2)
+        self.assertEqual((n.latitude, n.longitude), (48.2, 26.2))
+
+    async def test_coordinator_routes_rf_mqtt_position_echo_through_freshness_policy(self):
+        from src.config import AppConfig
+        from src.coordinator import PipelineCoordinator
+
+        coord = PipelineCoordinator(AppConfig())
+        coord._node_repo = self.nodes
+        coord._packet_repo = self.packets
+        await self.observe_position(self.now, 54.0, 25.0, source="concentrator")
+        p = self.packet("87654321", source="concentrator")
+        p.timestamp = self.now + timedelta(minutes=1)
+        p.via_mqtt = True
+        p.decoded_payload = {"latitude": 48.0, "longitude": 26.0}
+        await coord._store_packet(p)
+        n = await self.nodes.get_by_id(p.source_id)
+        self.assertEqual((n.latitude, n.longitude), (54.0, 25.0))
+        self.assertNotIn(p.source_id, coord._last_node_update)

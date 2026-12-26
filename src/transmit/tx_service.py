@@ -83,6 +83,8 @@ class TxService:
         self._mqtt_trace_publish = None
         self._mqtt_dm_publish = None
         self._mqtt_text_publish = None
+        self._mqtt_status_targets = None
+        self._mqtt_status_publish = None
         self._last_discovery_request = None
         self._native_send_tasks = set()
         self._crypto = crypto
@@ -258,6 +260,11 @@ class TxService:
                 packet_id=f"{packet_id:08x}",
                 error="NodeInfo packet build returned None",
             )
+
+        self._publish_private_status(
+            builder.build_nodeinfo, kind="nodeinfo", long_name=long_name,
+            short_name=short_name, hw_model=hw_model, public_key=public_key,
+        )
 
         logger.info(
             "TX NodeInfo: src=%08x id=%08x long=%r short=%r len=%d",
@@ -503,6 +510,39 @@ class TxService:
 
         return await self._send_built_packet(packet_bytes, packet_id, label="routing ACK")
 
+    def set_mqtt_status_publisher(self, targets, callback) -> None:
+        self._mqtt_status_targets = targets
+        self._mqtt_status_publish = callback
+
+    def _publish_private_status(self, build, *, kind: str, **fields) -> None:
+        """Build independent ciphertext per opted-in private channel, MQTT-only.
+
+        The primary RF packet and its airtime accounting remain unchanged.
+        MQTT failures must not prevent the regular RF broadcast.
+        """
+        if self._mqtt_status_targets is None or self._mqtt_status_publish is None:
+            return
+        try:
+            targets = self._mqtt_status_targets()
+        except Exception:
+            logger.exception("MQTT private status channel selection failed")
+            return
+        hop_limit = self._config.hop_limit if self._config else DEFAULT_HOP_LIMIT
+        for channel, name in targets:
+            try:
+                channel_hash, key = self._resolve_channel(channel)
+                if channel <= 0 or key is None:
+                    continue
+                raw = build(
+                    source_id=self._source_node_id, packet_id=self._next_packet_id(),
+                    channel_key=key, channel_hash=channel_hash,
+                    hop_limit=hop_limit, hop_start=hop_limit, **fields,
+                )
+                if raw is not None:
+                    self._mqtt_status_publish(raw, channel_name=name, kind=kind)
+            except Exception:
+                logger.exception("MQTT own private %s callback failed channel=%s", kind.upper(), name)
+
     def set_mqtt_text_publisher(self, callback) -> None:
         self._mqtt_text_publish = callback
 
@@ -725,6 +765,11 @@ class TxService:
         if packet_bytes is None:
             return SendResult(success=False, protocol="meshtastic", error="Telemetry build failed")
 
+        self._publish_private_status(
+            builder.build_telemetry, kind="telemetry", battery_level=battery_level,
+            voltage=voltage, channel_utilization=channel_utilization,
+            air_util_tx=air_util_tx, uptime_seconds=uptime_seconds,
+        )
         return await self._send_built_packet(packet_bytes, packet_id, label="telemetry")
 
     async def send_telemetry_reply(self, original) -> SendResult:

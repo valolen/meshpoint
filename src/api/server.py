@@ -209,6 +209,11 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             pipeline.mqtt_publisher.configure_private_dm(pipeline._crypto)
             tx_service.set_mqtt_dm_publisher(pipeline.mqtt_publisher.publish_own_private_dm)
             tx_service.set_mqtt_text_publisher(pipeline.mqtt_publisher.publish_own_private_text)
+            if tx_service._wrapper is not None and tx_service._meshtasticd_tx is None:
+                tx_service.set_mqtt_status_publisher(
+                    pipeline.mqtt_publisher.private_status_targets,
+                    pipeline.mqtt_publisher.publish_own_private_status,
+                )
 
         mc_source = _find_meshcore_source(pipeline)
         meshcore_tx_ref = None

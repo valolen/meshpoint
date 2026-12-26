@@ -120,7 +120,7 @@ class MqttPublisher:
         self._downlink_primary = None
         self._downlink_seen = OrderedDict()
         self._own_trace_ids = OrderedDict()
-        self._own_text_ids: OrderedDict[tuple[str, int], float] = OrderedDict()
+        self._own_private_broadcast_ids: OrderedDict[tuple[str, int], float] = OrderedDict()
         self._private_dm_crypto = None
         # Shared RF/MQTT history for validated foreign directed private traces.
         self._trace_bridge_seen: OrderedDict[tuple[str, int, int, int], float] = OrderedDict()
@@ -261,10 +261,11 @@ class MqttPublisher:
             # Never reconstruct or mirror private payloads as plaintext.
             if not self._private_packet_allowed(packet, name):
                 return False
-            own_text = (name, int(packet.packet_id, 16)) if (
-                own and packet.packet_type == PacketType.TEXT and is_broadcast(packet)
+            own_broadcast = (name, int(packet.packet_id, 16)) if (
+                own and packet.packet_type in (PacketType.TEXT, PacketType.NODEINFO, PacketType.TELEMETRY)
+                and is_broadcast(packet)
             ) else None
-            if own_text is not None and self._own_text_recent(own_text):
+            if own_broadcast is not None and self._own_private_broadcast_recent(own_broadcast):
                 return False
             trace_identity = None
             if packet.packet_type == PacketType.TRACEROUTE and not own and not is_broadcast(packet):
@@ -302,9 +303,10 @@ class MqttPublisher:
             if result.rc == paho_mqtt.MQTT_ERR_SUCCESS:
                 if trace_identity is not None:
                     self._remember_trace_bridge(trace_identity)
-                if own_text is not None:
-                    self._remember_own_text(own_text)
-                    logger.info("MQTT own private TEXT published via RF channel=%s id=%s", name, packet.packet_id)
+                if own_broadcast is not None:
+                    self._remember_own_private_broadcast(own_broadcast)
+                    if packet.packet_type == PacketType.TEXT:
+                        logger.info("MQTT own private TEXT published via RF channel=%s id=%s", name, packet.packet_id)
                 self._publish_count += 1
                 self._last_publish_monotonic = time.monotonic()
                 if packet.packet_type == PacketType.TRACEROUTE:
@@ -468,15 +470,15 @@ class MqttPublisher:
             logger.exception("MQTT own private DM publish failed")
             return False
 
-    def _own_text_recent(self, identity: tuple[str, int]) -> bool:
-        seen = self._own_text_ids.get(identity)
+    def _own_private_broadcast_recent(self, identity: tuple[str, int]) -> bool:
+        seen = self._own_private_broadcast_ids.get(identity)
         return seen is not None and time.monotonic() - seen < 600
 
-    def _remember_own_text(self, identity: tuple[str, int]) -> None:
-        self._own_text_ids[identity] = time.monotonic()
-        self._own_text_ids.move_to_end(identity)
-        while len(self._own_text_ids) > 1024:
-            self._own_text_ids.popitem(last=False)
+    def _remember_own_private_broadcast(self, identity: tuple[str, int]) -> None:
+        self._own_private_broadcast_ids[identity] = time.monotonic()
+        self._own_private_broadcast_ids.move_to_end(identity)
+        while len(self._own_private_broadcast_ids) > 1024:
+            self._own_private_broadcast_ids.popitem(last=False)
 
     def publish_own_private_text(self, raw: bytes, channel: int) -> bool:
         """Publish own native broadcast TEXT without waiting for an RF echo."""
@@ -506,7 +508,7 @@ class MqttPublisher:
             if data.portnum != 1 or not data.payload or not data.payload.decode("utf-8").strip():
                 return False
             identity = (name, pid)
-            if self._own_text_recent(identity):
+            if self._own_private_broadcast_recent(identity):
                 return False
             packet = Packet(packet_id=f"{pid:08x}", source_id=f"{source:08x}",
                             destination_id="ffffffff", protocol=Protocol.MESHTASTIC,
@@ -517,7 +519,7 @@ class MqttPublisher:
             msg = self._mt_formatter._format_encrypted(packet)
             if msg is None or self._client.publish(msg.topic, msg.payload, qos=1).rc != 0:
                 return False
-            self._remember_own_text(identity)
+            self._remember_own_private_broadcast(identity)
             self._publish_count += 1
             self._last_publish_monotonic = time.monotonic()
             logger.info("MQTT own private TEXT published channel=%s id=%08x", name, pid)
@@ -569,6 +571,79 @@ class MqttPublisher:
             return True
         except Exception:
             logger.exception("MQTT own traceroute publish failed")
+            return False
+
+    def _private_status_key(self, name: str) -> bytes | None:
+        """Only explicit, non-public secondary-channel uplinks."""
+        if (not name or name == "PKI" or any(c in name for c in "/+#")
+                or self._channel_policies.get(name, {}).get("uplink_enabled") is not True):
+            return None
+        try:
+            key = _expand_key(base64.b64decode(self._channel_keys[name], validate=True))
+        except (KeyError, ValueError, TypeError):
+            return None
+        return key if len(key) in (16, 32) and any(key) and key != _DEFAULT_PSK else None
+
+    def private_status_targets(self) -> list[tuple[int, str]]:
+        """Secondary channels eligible for locally generated identity/device metrics."""
+        if not self._config.enabled or not self._connected or not self._client or self._node_id is None:
+            return []
+        return [(index, name) for index, name in enumerate(self._channel_keys, start=1)
+                if self._private_status_key(name) is not None]
+
+    def publish_own_private_status(self, raw: bytes, *, channel_name: str, kind: str) -> bool:
+        """Publish own NODEINFO or device TELEMETRY without an RF transmission."""
+        if not self._config.enabled or not self._connected or not self._client:
+            return False
+        if kind not in ("nodeinfo", "telemetry") or not 16 < len(raw) <= 255:
+            return False
+        key = self._private_status_key(channel_name)
+        if key is None:
+            return False
+        try:
+            dest, source, pid = struct.unpack("<III", raw[:12])
+            flags, channel_hash = raw[12:14]
+            if (dest != 0xffffffff or f"{source:08x}" != self._node_id or not pid
+                    or channel_hash != _xor_hash(channel_name, key)
+                    or flags & 0x10 or (flags & 7) > ((flags >> 5) & 7)):
+                return False
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+            from meshtastic.protobuf.mesh_pb2 import Data, User
+            from meshtastic.protobuf.telemetry_pb2 import Telemetry
+            decryptor = Cipher(algorithms.AES(key), modes.CTR(struct.pack("<QI", pid, source) + bytes(4))).decryptor()
+            data = Data.FromString(decryptor.update(raw[16:]) + decryptor.finalize())
+            if not data.payload or data.want_response or data.request_id or data.reply_id:
+                return False
+            if kind == "nodeinfo":
+                if data.portnum != 4:
+                    return False
+                user = User.FromString(data.payload)
+                if user.id != f"!{source:08x}":
+                    return False
+                packet_type = PacketType.NODEINFO
+            else:
+                if data.portnum != 67 or not Telemetry.FromString(data.payload).HasField("device_metrics"):
+                    return False
+                packet_type = PacketType.TELEMETRY
+            identity = (channel_name, pid)
+            if self._own_private_broadcast_recent(identity):
+                return False
+            packet = Packet(packet_id=f"{pid:08x}", source_id=f"{source:08x}",
+                            destination_id="ffffffff", protocol=Protocol.MESHTASTIC,
+                            packet_type=packet_type, hop_limit=flags & 7,
+                            hop_start=(flags >> 5) & 7, want_ack=bool(flags & 8),
+                            channel_hash=channel_hash, encrypted_payload=raw[16:],
+                            remote_channel_name=channel_name, capture_source="mqtt_local")
+            msg = self._mt_formatter._format_encrypted(packet)
+            if msg is None or self._client.publish(msg.topic, msg.payload, qos=1).rc != 0:
+                return False
+            self._remember_own_private_broadcast(identity)
+            self._publish_count += 1
+            self._last_publish_monotonic = time.monotonic()
+            logger.info("MQTT own private %s published channel=%s id=%08x", kind.upper(), channel_name, pid)
+            return True
+        except Exception:
+            logger.exception("MQTT own private %s publish failed", kind.upper())
             return False
 
     def publish_own_private_position(

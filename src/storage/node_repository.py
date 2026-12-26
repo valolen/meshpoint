@@ -76,7 +76,7 @@ class NodeRepository:
         # RF metadata, but fill missing coordinates/name from MQTT.
         fields = ("long_name", "short_name", "hardware_model", "firmware_version", "role")
         updates = ", ".join(
-            f"{field} = CASE WHEN {rf_exists} THEN COALESCE(nodes.{field}, excluded.{field}) "
+            f"{field} = CASE WHEN {rf_exists} THEN COALESCE(NULLIF(nodes.{field}, ''), excluded.{field}) "
             f"ELSE COALESCE(excluded.{field}, nodes.{field}) END"
             for field in fields
         )

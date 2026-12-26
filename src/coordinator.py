@@ -4,6 +4,8 @@ import asyncio
 import base64
 import binascii
 import logging
+import time
+from collections import OrderedDict
 from typing import Any, Callable, Optional
 
 from src.analytics.stats_reporter import StatsReporter
@@ -67,6 +69,8 @@ class PipelineCoordinator:
         self._node_repo: Optional[NodeRepository] = None
         self._packet_repo: Optional[PacketRepository] = None
         self._telemetry_repo: Optional[TelemetryRepository] = None
+        self._telemetry_seen: OrderedDict[tuple[str, str], float] = OrderedDict()
+        self._telemetry_lock = asyncio.Lock()
 
         self._last_node_update: dict[str, Any] = {}
         self._on_packet_callbacks: list[Callable[[Packet], None]] = []
@@ -437,6 +441,8 @@ class PipelineCoordinator:
             # Explicitly separate the local roster from trusted RF/PKI state.
             node.public_key = None
             await self._node_repo.upsert_mqtt(node)
+        # Device measurements belong in local history, not RF/network stats.
+        await self._store_telemetry(packet)
 
     async def observe_mqtt_downlink(self, raw: bytes, channel_name: str, data, topic: str, gateway: str) -> dict | None:
         packet = self._decode_mqtt_observation(raw, channel_name, data)
@@ -609,8 +615,24 @@ class PipelineCoordinator:
             else self._router.meshcore_decoder
         )
         telemetry = decoder.extract_telemetry(packet)
-        if telemetry:
+        if telemetry is None:
+            return
+        if packet.protocol != Protocol.MESHTASTIC or not packet.packet_id:
             await self._telemetry_repo.insert(telemetry)
+            return
+        # A broker copy and its RF retransmission carry the same sample.
+        # Keep the original packets for source diagnostics, but chart it once.
+        identity = (packet.source_id, packet.packet_id)
+        async with self._telemetry_lock:
+            now = time.monotonic()
+            while self._telemetry_seen and (
+                    len(self._telemetry_seen) >= 8192
+                    or now - next(iter(self._telemetry_seen.values())) >= 3600):
+                self._telemetry_seen.popitem(last=False)
+            if identity in self._telemetry_seen:
+                return
+            await self._telemetry_repo.insert(telemetry)
+            self._telemetry_seen[identity] = now
 
     def _record_stats(self, packet: Packet) -> None:
         """Feed the StatsReporter with packet metrics for heartbeat reporting."""

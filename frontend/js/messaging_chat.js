@@ -14,6 +14,8 @@ class MessagingChat {
         this._allLoaded = false;
         this._lastDayKey = null;
         this._feedback = new Map();
+        this._nodeNavigation = null;
+        this._nodeOpenRequest = 0;
         this._build();
     }
 
@@ -29,6 +31,8 @@ class MessagingChat {
         this._renderEmptyState();
         this._headerName.textContent = '';
         this._headerName.classList.remove('msg-chat__name--clickable');
+        this._headerName.disabled = true;
+        this._headerName.removeAttribute('title');
         this._headerSubtitle.textContent = '';
         this._headerBadge.textContent = '';
         this._headerAvatar.textContent = '';
@@ -57,7 +61,11 @@ class MessagingChat {
         const proto = convo.protocol === 'meshcore' ? 'MC' : 'MT';
 
         this._headerName.textContent = name;
-        this._headerName.classList.toggle('msg-chat__name--clickable', !isChannel);
+        const canOpenNode = !isChannel && !!this._nodeTargetId(convo.node_id, convo.protocol || 'meshtastic');
+        this._headerName.classList.toggle('msg-chat__name--clickable', canOpenNode);
+        this._headerName.disabled = !canOpenNode;
+        if (canOpenNode) this._headerName.title = 'Open node details';
+        else this._headerName.removeAttribute('title');
         this._headerSubtitle.textContent = isUnmapped
             ? "Unmapped channel hash: no local channel matches, can't reply"
             : isKeyed
@@ -319,10 +327,10 @@ class MessagingChat {
         if (msg.direction !== 'received') return '';
         const name = this._receivedSenderLabel(msg);
         if (!name) return '';
-        const nid = this._senderNodeId(msg);
-        const attr = nid ? ` data-node-id="${this._esc(nid)}"` : '';
-        const cls = nid ? ' msg-bubble__sender--clickable' : '';
-        return `<div class="msg-bubble__sender${cls}"${attr}>${this._esc(name)}</div>`;
+        const protocol = msg.protocol || this._conversation?.protocol || 'meshtastic';
+        const nid = this._nodeTargetId(this._senderNodeId(msg), protocol);
+        if (!nid) return `<div class="msg-bubble__sender">${this._esc(name)}</div>`;
+        return `<button type="button" class="msg-bubble__sender msg-bubble__sender--clickable" data-node-id="${this._esc(nid)}" data-node-protocol="${this._esc(protocol)}" title="Open node details">${this._esc(name)}</button>`;
     }
 
     /** Real node id for click-through. Channel rows use source_id. */
@@ -330,6 +338,40 @@ class MessagingChat {
         const nid = msg.node_id || '';
         if (nid.startsWith('broadcast:')) return msg.source_id || null;
         return nid || null;
+    }
+
+    setNodeNavigation(navigation) {
+        this._nodeNavigation = navigation;
+    }
+
+    _nodeTargetId(value, protocol) {
+        const id = String(value || '').replace(/^!/, '').toLowerCase();
+        if (protocol === 'meshtastic') {
+            return /^[0-9a-f]{8}$/.test(id) && id !== 'ffffffff' && id !== '00000000' ? id : null;
+        }
+        if (protocol === 'meshcore') return /^mc:[0-9a-f]+$/.test(id) ? id : null;
+        return null;
+    }
+
+    async _openNode(id, protocol, trigger) {
+        const target = this._nodeTargetId(id, protocol);
+        const navigation = this._nodeNavigation;
+        if (!target || !navigation) return false;
+        const request = ++this._nodeOpenRequest;
+        const generation = this._conversationGeneration;
+        let node = navigation.resolve(target, protocol);
+        if (!node && navigation.lookup) node = await navigation.lookup(target, protocol);
+        if (request !== this._nodeOpenRequest || generation !== this._conversationGeneration) return false;
+        if (!node) {
+            if (trigger) {
+                trigger.disabled = true;
+                trigger.title = 'Node not available';
+                trigger.classList.remove('msg-bubble__sender--clickable', 'msg-chat__name--clickable');
+            }
+            return false;
+        }
+        navigation.open(node);
+        return true;
     }
 
     _scrollToBottom() {
@@ -357,7 +399,7 @@ class MessagingChat {
                 <button class="msg-chat__back" type="button" aria-label="Back to conversations">‹</button>
                 <span class="msg-chat__avatar" aria-hidden="true"></span>
                 <div class="msg-chat__header-text">
-                    <span class="msg-chat__name"></span>
+                    <button type="button" class="msg-chat__name" disabled></button>
                     <span class="msg-chat__subtitle"></span>
                 </div>
                 <span class="msg-chat__protocol-badge"></span>
@@ -400,16 +442,15 @@ class MessagingChat {
         });
 
         this._headerName.addEventListener('click', () => {
-            if (!this._conversation || !window.nodeDrawer) return;
-            const isChannel = (this._conversation.node_id || '').startsWith('broadcast:');
-            if (isChannel) return;
-            window.nodeDrawer.open({ node_id: this._conversation.node_id });
+            const convo = this._conversation;
+            if (!convo || this._headerName.disabled) return;
+            this._openNode(convo.node_id, convo.protocol || 'meshtastic', this._headerName);
         });
 
         this._messagesEl.addEventListener('click', (e) => {
             const el = e.target.closest('.msg-bubble__sender[data-node-id]');
-            if (!el || !window.nodeDrawer) return;
-            window.nodeDrawer.open({ node_id: el.dataset.nodeId });
+            if (!el || el.disabled) return;
+            this._openNode(el.dataset.nodeId, el.dataset.nodeProtocol || 'meshtastic', el);
         });
     }
 

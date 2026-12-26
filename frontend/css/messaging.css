@@ -446,6 +446,13 @@
 }
 
 .msg-chat__name {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+    text-align: left;
+    max-width: 100%;
+    opacity: 1;
     font-size: 14px;
     font-weight: 700;
     color: var(--msg-text);
@@ -647,8 +654,25 @@
     opacity: 0.9;
 }
 
+button.msg-bubble__sender {
+    display: block;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    font-family: inherit;
+    text-align: left;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
 .msg-bubble__sender--clickable {
     cursor: pointer;
+}
+
+.msg-bubble__sender--clickable:focus-visible,
+.msg-chat__name--clickable:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
 }
 
 .msg-bubble__sender--clickable:hover {

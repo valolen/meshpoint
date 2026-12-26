@@ -182,8 +182,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         },
         onViewOnMap: (node) => {
-            if (node.latitude && node.longitude) {
-                nodeMap.centerOn(node.latitude, node.longitude);
+            if (node.latitude == null || node.longitude == null) return;
+            const center = () => nodeMap.centerOn(node.latitude, node.longitude);
+            if (router.currentRoute() === 'dashboard') {
+                center();
+            } else {
+                const unsubscribe = router.onRouteChange(route => {
+                    if (route !== 'dashboard') return;
+                    unsubscribe();
+                    requestAnimationFrame(center);
+                });
+                router.navigate('dashboard');
             }
         },
     });
@@ -226,10 +235,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         role: role => nodeCards._roleName(role),
     });
 
-    window.PacketDetailModal.setNodeNavigation({
+    const nodeNavigation = {
         resolve: (id, protocol) => nodeCards._findNavigationNode(id, protocol),
         open: openNodeDrawer,
-    });
+        // A message may arrive before the dashboard's next roster refresh.
+        // Look up only the exact, protocol-scoped ID, not a displayed name.
+        lookup: async (id, protocol) => {
+            try {
+                const res = await fetch('/api/nodes/' + encodeURIComponent(id));
+                if (!res.ok) return null;
+                const node = await res.json();
+                return String(node.node_id || '').replace(/^!/, '').toLowerCase() === id
+                    && (node.protocol || 'meshtastic') === protocol ? node : null;
+            } catch (_) {
+                return null;
+            }
+        },
+    };
+    window.PacketDetailModal.setNodeNavigation(nodeNavigation);
+    window.messagingPanel?.setNodeNavigation(nodeNavigation);
 
     packetFeed.setOnFocus(sourceId => {
         if (sourceId) nodeMap.drawFocusLine(sourceId);

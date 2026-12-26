@@ -69,7 +69,9 @@ test('all modal instances share navigation; map and packet use same drawer callb
     assert.equal(events[0],'history close');
     const app=src('app.js');
     assert.match(app,/nodeMap\.setNodePopupActions\(\{[^]*?openNodeDrawer\(target\)/);
-    assert.match(app,/PacketDetailModal\.setNodeNavigation\(\{[^]*?open: openNodeDrawer/);
+    assert.match(app,/const nodeNavigation = \{[^]*?open: openNodeDrawer/);
+    assert.match(app,/PacketDetailModal\.setNodeNavigation\(nodeNavigation\)/);
+    assert.match(app,/messagingPanel\?\.setNodeNavigation\(nodeNavigation\)/);
 });
 test('old asynchronous drawer details cannot replace a newly selected node',async()=>{
     const ctx=vm.createContext({window:{},document:{getElementById:()=>({classList:{add(){},remove(){}}})}});

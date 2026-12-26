@@ -12,6 +12,12 @@ class MessagingPanel {
         this._activeConvo = null;
         this._monitorMode = false;
         this._txStatus = null;
+        this._nodeNavigation = null;
+    }
+
+    setNodeNavigation(navigation) {
+        this._nodeNavigation = navigation;
+        this._chat?.setNodeNavigation(navigation);
     }
 
     init() {
@@ -58,6 +64,7 @@ class MessagingPanel {
 
         this._contacts = new MessagingContacts(listEl, (convo) => this._onConversationSelected(convo));
         this._chat = new MessagingChat(chatEl, (text, convo) => this._onSendMessage(text, convo));
+        this._chat.setNodeNavigation(this._nodeNavigation);
         chatEl.querySelector('.msg-chat__back').addEventListener('click', () => {
             this._onConversationSelected(null);
         });

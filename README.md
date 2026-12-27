@@ -177,6 +177,12 @@ upstream:
 
 Current limitations: decoded-envelope downlink, broader directed TEXT/PKI MQTT interoperability, robust RF/MQTT cross-path deduplication beyond tested paths, ACK/retry behavior, and full public downlink interoperability remain unfinished or unvalidated. Own endpoint-only private-channel PKI DMs and local MQTT broadcast TEXT reception are implemented and field-tested as described above. Private AES-CTR channel encryption is not authenticated encryption; do not treat successful decoding or a channel hash as cryptographic sender authentication. MQTT publish acceptance by the local client is not proof of broker or recipient delivery.
 
+### MQTT provenance in Node Info
+
+Open a node's detail drawer from the dashboard or Messages. When **Last source** is `MQTT`, **MQTT topic** shows the complete topic actually received by Meshpoint, for example `msh/EU_868/2/e/LongFast/!12345678` (illustrative gateway ID). This identifies the MQTT namespace, channel and publishing gateway; the gateway ID is distinct from the packet sender's Node ID. A topic's regional segment is not evidence of the sender's physical location or radio frequency.
+
+The exact received topic is stored locally in SQLite (`packets.mqtt_topic`) for accepted MQTT observations. The drawer uses the representative packet of the latest logical packet, consistent with the node list. Older packets without recorded provenance display **Not recorded**; no topic is inferred from current MQTT settings. When the representative source is RF, the MQTT topic row is hidden. Long topics wrap in the drawer. This is local diagnostics: the detail API is authenticated and no new publication to MQTT or MeshRadar is introduced.
+
 ### MeshRadar privacy
 
 **Configuration → Advanced → MeshRadar public channels** provides a separate allowlist of standard public presets. Default: LongFast. The upstream packet filter requires native concentrator reception, broadcast destination, successful decoding with the default public key and matching allowed channel hash. Unknown/encrypted traffic, private keys, direct packets and ambiguous configured channel hashes are excluded. Upstream packet statistics use a separate accumulator rather than the mixed local node roster. Remote log retrieval and remote apply-update handlers are disabled in this branch.

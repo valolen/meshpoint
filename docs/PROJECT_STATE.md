@@ -1,13 +1,13 @@
 # AXON / Bobcat — PROJECT_STATE
 
-Updated: 2026-12-15. Living handover for the Bobcat ("Бобик") project.
+Updated: 2026-12-27. Living handover for the Bobcat ("Бобик") project.
 Read this first when continuing in a new ChatGPT conversation. This is the AXON fork's state, not an upstream release announcement.
 
 ## 1. Working rules and source of truth
 - Track newly discovered defects and missing functionality in [KNOWN_GAPS.md](KNOWN_GAPS.md); keep it updated alongside this handover, and distinguish confirmed gaps from hypotheses.
 - Repository: https://github.com/valolen/meshpoint ; upstream: KMX415/meshpoint, base v0.8.0, AGPLv3.
 - All current development stays in **axon-multichannel**. Do not create additional branches without explicit agreement; axon-client-api was briefly considered, then abandoned as the working branch.
-- Latest source checkpoint before this documentation update: 4aeda29 (adaptive raised Nodes dashboard layout). Earlier sections are historical; prefer the latest dated milestone.
+- Latest source checkpoint before this documentation update: fe14a89 (received MQTT topic in Node Info). Earlier sections are historical; prefer the latest dated milestone.
 - Own roadmap and gaps stay in PROJECT_STATE and KNOWN_GAPS. External code candidates and upstream adoption are tracked separately in [TO_FORK.md](TO_FORK.md).
 - GitHub connector can read and write this repository. Inspect actual source before implementing or claiming a feature is complete. A commit on GitHub does not mean it is deployed to Bobcat.
 - Work in Russian with the owner, one executable shell command at a time; analyze its output before giving the next. Take initiative, warn immediately before a live change, preserve working functionality and local settings.
@@ -376,3 +376,11 @@ BlueZ 5.66 on AXM1 exposes GattManager1 and LEAdvertisingManager1, peripheral ro
 - Traceroute selection dialog: compact muted destination Node ID below the existing title when a node name is available; unnamed nodes already show their ID in the title. No change to channel numbering, hop limit, or TX behavior. UI verification pending.
 - Traceroute destination ID moved inline to the right of the node name to preserve original dialog height for ordinary names; long names may wrap naturally. UI verification pending.
 - Packet Detail: entire Payload layer now uses native collapsed-by-default disclosure for all packet types with that layer. RF, Mesh, Route, LoRaWAN and Capture remain unchanged; full JSON export unaffected. UI verification pending. Traceroute inline destination ID visually verified by owner.
+
+## 2026-12-27 — Received MQTT topic in Node Info
+
+- Implemented in [fe14a89](https://github.com/valolen/meshpoint/commit/fe14a89810ae4a706ea9b18a959345d402232579), branch `axon-multichannel`. Owner's live AXU1 screenshot confirms **Last source: MQTT** and the full received **MQTT topic** in the Node Info drawer; the owner accepted the feature.
+- Persist the actual accepted broker ingress topic in nullable `packets.mqtt_topic`, with an additive SQLite migration for existing installations. Do not reconstruct missing history from current broker/channel configuration. If local delivery wins the MQTT observation dedup race, fill missing metadata without duplicating the row, changing its timestamp or overwriting an already recorded topic.
+- Authenticated `GET /api/nodes/{node_id}` returns `latest_capture_source` and `latest_mqtt_topic` from the representative packet of the latest logical packet, using the same ranking as the node list. Show the complete wrapping topic when that source is MQTT, **Not recorded** for missing metadata, and no MQTT topic row when the source is RF. Topic suffix denotes the publishing gateway, not necessarily the node originating the packet. Topic region is a namespace, not physical location or RF frequency.
+- Local diagnostic metadata only; no new export, relay, TX, ACK or MQTT routing behavior. No real node IDs, private topics or coordinates are published in this documentation.
+- Validation: 10 focused SQLite tests (including topic persistence, duplicate backfill and RF transition) and 3 frontend drawer tests passed; Python and JavaScript syntax checked. Full integration suite and migration on older installations were not independently exercised in the local test environment; owner screenshot verifies the deployed drawer on AXU1.

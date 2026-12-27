@@ -15,7 +15,7 @@ from src.decode.crypto_service import CryptoService
 from src.decode.packet_router import PacketRouter
 from src.hal.location import LocationSource, build_location_source
 from src.log_format import CYAN, DIM, GREEN, RESET
-from src.models.packet import Packet, Protocol, RawCapture
+from src.models.packet import Packet, PacketType, Protocol, RawCapture
 from src.radio.presets import MODEM_PRESETS, REGION_DEFAULTS, preset_from_params
 from src.relay.map_report import MapReportData
 from src.relay.meshtastic_transmitter import MeshtasticTransmitter

@@ -173,7 +173,28 @@ class MqttObservationsTest(unittest.IsolatedAsyncioTestCase):
         p.timestamp = self.now + timedelta(minutes=1)
         p.via_mqtt = True
         p.decoded_payload = {"latitude": 48.0, "longitude": 26.0}
-        await coord._store_packet(p)
+        before = await self.nodes.get_by_id(p.source_id)
+        with self.assertNoLogs("src.coordinator", level="ERROR"):
+            await coord._store_packet(p)
         n = await self.nodes.get_by_id(p.source_id)
+        self.assertEqual(n.packet_count, before.packet_count + 1)
+        self.assertEqual(n.last_heard, p.timestamp)
         self.assertEqual((n.latitude, n.longitude), (54.0, 25.0))
         self.assertNotIn(p.source_id, coord._last_node_update)
+
+    async def test_coordinator_stores_rf_text_and_updates_roster(self):
+        from src.config import AppConfig
+        from src.coordinator import PipelineCoordinator
+
+        coord = PipelineCoordinator(AppConfig())
+        coord._node_repo = self.nodes
+        coord._packet_repo = self.packets
+        p = self.packet("87654321", source="concentrator")
+        p.packet_type = PacketType.TEXT
+        p.decoded_payload = {"text": "test"}
+        with self.assertNoLogs("src.coordinator", level="ERROR"):
+            await coord._store_packet(p)
+        n = await self.nodes.get_by_id(p.source_id)
+        self.assertIsNotNone(n)
+        self.assertEqual(n.last_heard, p.timestamp)
+        self.assertIn(p.source_id, coord._last_node_update)

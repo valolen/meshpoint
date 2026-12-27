@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         defaultRoute: 'dashboard',
         allowedRoutes: [
             ...pluginPages.map(page => page.routeId),
-            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan', 'rf-monitor', 'configuration/concentrator',
+            'dashboard', 'stats', 'rf', 'messages', 'radio', 'terminal', 'lorawan', 'rf-monitor', 'gnss-anomalies', 'configuration/concentrator',
             'configuration/identity', 'configuration/radio',
             'configuration/channels', 'configuration/transmit',
             'configuration/mqtt',
@@ -93,6 +93,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.bindLoRaWANMonitor?.(router);
     window.bindRFMonitor?.(router);
+    window.bindGNSSAnomalies?.(router);
     window.bindConcentratorChannels?.(router);
     router.start();
 
@@ -589,6 +590,7 @@ function _bootCommandPaletteAndKeymap(router) {
         ['messages', 'Go to Messages', 'Pages'],
         ['radio', 'Go to Radio', 'Pages'],
         ['terminal', 'Go to Terminal', 'Pages'],
+        ['gnss-anomalies', 'Go to GNSS Anomalies', 'Pages'],
         ['configuration/identity', 'Go to Configuration · Identity', 'Configuration'],
         ['configuration/radio', 'Go to Configuration · Radio', 'Configuration'],
         ['configuration/channels', 'Go to Configuration · Channels', 'Configuration'],

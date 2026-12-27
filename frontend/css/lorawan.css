@@ -62,3 +62,10 @@
 @media(max-width:640px){.rfm-scanner form>label{flex-wrap:wrap}.rfm-bar-row{grid-template-columns:80px minmax(0,1fr) 65px}}
 
 .rfm-scanner form[hidden] {display:none}
+
+.section[data-section="gnss-anomalies"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
+
+.gnss-archive {margin:12px 0}
+.gnss-archive a {color:var(--accent-cyan)}
+#gnss-map {height:320px;min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:6px}
+#gnss-map-status {margin-top:6px;font-size:12px}

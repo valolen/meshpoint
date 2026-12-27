@@ -17,7 +17,7 @@ positives or negatives. A node with no previously observed position cannot
 be classified. Reports are limited by existing packet retention.
 
 The map shows only coarse 5-degree cells of **reported anomalous coordinates**
-aggregated across the period, with at least five distinct sources per cell.
+aggregated across the period, with at least two distinct sources per cell (experimental threshold).
 No individual identifiers or precise coordinates are returned by the API.
 
 Optionally download the historical Kyiv City daily CSV from

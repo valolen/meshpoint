@@ -39,7 +39,7 @@ class PacketRepository:
                 packet_type, hop_limit, hop_start, channel_hash,
                 want_ack, via_mqtt, relay_node, decoded_payload, decrypted,
                 rssi, snr, frequency_mhz, spreading_factor,
-                bandwidth_khz, coding_rate, capture_source, timestamp
+                bandwidth_khz, coding_rate, capture_source, timestamp, mqtt_topic
             )
             """
         params = (
@@ -56,6 +56,7 @@ class PacketRepository:
                 packet.signal.bandwidth_khz if packet.signal else None,
                 packet.signal.coding_rate if packet.signal else None,
                 packet.capture_source, packet.timestamp.isoformat(),
+                packet.mqtt_topic if packet.capture_source == "mqtt" else None,
         )
         placeholders = ", ".join("?" for _ in params)
         if mqtt_once:
@@ -71,6 +72,21 @@ class PacketRepository:
         cursor = await self._db.execute(sql, params)
         inserted = cursor.rowcount > 0
         await cursor.close()
+        if mqtt_once and not inserted and packet.mqtt_topic:
+            # Local message delivery can win the race against the observer.
+            # Fill only missing metadata on the deduplicated broker row.
+            cursor = await self._db.execute(
+                """UPDATE packets SET mqtt_topic = ?
+                   WHERE id = (
+                       SELECT id FROM packets WHERE capture_source = 'mqtt'
+                       AND source_id = ? AND packet_id = ? AND protocol = ?
+                       AND timestamp >= ?
+                       ORDER BY timestamp DESC, id DESC LIMIT 1
+                   ) AND mqtt_topic IS NULL""",
+                (packet.mqtt_topic, packet.source_id, packet.packet_id,
+                 packet.protocol.value, (packet.timestamp - timedelta(hours=1)).isoformat()),
+            )
+            await cursor.close()
         await self._db.commit()
         return inserted
 
@@ -257,5 +273,6 @@ class PacketRepository:
             signal=signal,
             capture_source=row.get("capture_source", "unknown"),
             timestamp=datetime.fromisoformat(row["timestamp"]),
+            mqtt_topic=row.get("mqtt_topic"),
         )
 

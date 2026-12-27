@@ -98,4 +98,4 @@ async def get_node(node_id: str):
     node = await _node_repo.get_by_id(node_id)
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
-    return node.to_dict()
+    return {**node.to_dict(), **await _node_repo.get_latest_packet_origin(node_id)}

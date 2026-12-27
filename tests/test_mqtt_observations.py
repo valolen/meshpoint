@@ -63,6 +63,35 @@ class MqttObservationsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0], {"capture_source": "mqtt", "via_mqtt": 1, "rssi": None, "snr": None})
         self.assertEqual(rows[1]["capture_source"], "concentrator")
 
+    async def test_topic_tracks_representative_packet_and_never_carries_over_to_rf(self):
+        p = self.packet()
+        p.mqtt_topic = "msh/UA_433/2/e/LongFast/!12345678"
+        await self.packets.insert_mqtt_once(p)
+        self.assertEqual((await self.packets.get_recent())[0].mqtt_topic, p.mqtt_topic)
+        origin = await self.nodes.get_latest_packet_origin(p.source_id)
+        self.assertEqual(origin, {"latest_capture_source": "mqtt", "latest_mqtt_topic": p.mqtt_topic})
+        rf = self.packet("87654321", source="concentrator")
+        rf.timestamp += timedelta(seconds=1)
+        rf.mqtt_topic = p.mqtt_topic
+        await self.packets.insert(rf)
+        origin = await self.nodes.get_latest_packet_origin(p.source_id)
+        self.assertEqual(origin, {"latest_capture_source": "concentrator", "latest_mqtt_topic": None})
+        self.assertIsNone((await self.packets.get_recent())[0].mqtt_topic)
+
+    async def test_topic_backfills_local_delivery_without_overwriting_or_duplicating(self):
+        p = self.packet()
+        self.assertTrue(await self.packets.insert_mqtt_once(p))
+        self.assertIsNone((await self.nodes.get_latest_packet_origin(p.source_id))["latest_mqtt_topic"])
+        p.mqtt_topic = "msh/EU_868/LT/2/e/Family/!12345678"
+        self.assertFalse(await self.packets.insert_mqtt_once(p))
+        first = p.mqtt_topic
+        p.mqtt_topic = "msh/EU_868/2/e/Family/!87654321"
+        self.assertFalse(await self.packets.insert_mqtt_once(p))
+        rows = await self.packets.get_recent()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].mqtt_topic, first)
+        self.assertEqual(rows[0].timestamp, self.now)
+
     async def test_mqtt_nodeinfo_position_and_map_coordinates(self):
         await self.packets.insert_mqtt_once(self.packet())
         await self.nodes.upsert_mqtt(Node("f9941b34", long_name="Online node", public_key="not-trusted"))

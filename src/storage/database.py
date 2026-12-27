@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS packets (
     bandwidth_khz    REAL,
     coding_rate      TEXT,
     capture_source   TEXT,
+    mqtt_topic       TEXT,
     timestamp        TEXT NOT NULL
 );
 
@@ -141,6 +142,9 @@ class DatabaseManager:
     async def _run_migrations(self) -> None:
         cursor = await self._connection.execute("PRAGMA table_info(packets)")
         pkt_cols = {row[1] for row in await cursor.fetchall()}
+        if "mqtt_topic" not in pkt_cols:
+            await self._connection.execute("ALTER TABLE packets ADD COLUMN mqtt_topic TEXT")
+            logger.info("Migration: added mqtt_topic column to packets table")
         if "coding_rate" not in pkt_cols:
             await self._connection.execute("ALTER TABLE packets ADD COLUMN coding_rate TEXT")
             logger.info("Migration: added coding_rate column to packets table")

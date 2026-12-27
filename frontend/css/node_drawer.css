@@ -267,6 +267,21 @@
     padding: 0.2rem 0;
 }
 
+.nd-row--topic {
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.nd-row--topic .nd-row__label {
+    flex-shrink: 0;
+}
+
+.nd-row--topic .nd-row__value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+
 .nd-row__label {
     font-size: 0.7rem;
     color: var(--text-muted);

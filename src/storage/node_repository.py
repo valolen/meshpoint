@@ -241,6 +241,32 @@ class NodeRepository:
         )
         return row["capture_source"] if row else None
 
+    async def get_latest_packet_origin(self, source_id: str) -> dict:
+        """Origin of the same representative packet used by the node list."""
+        row = await self._db.fetch_one(
+            """
+            SELECT capture_source, mqtt_topic FROM (
+                SELECT packets.*,
+                       MAX(timestamp) OVER (
+                           PARTITION BY source_id, packet_id,
+                               CASE WHEN packet_id IS NULL THEN timestamp ELSE '' END
+                       ) AS packet_last_seen
+                FROM packets WHERE source_id = ?
+            )
+            ORDER BY packet_last_seen DESC,
+                     CASE WHEN hop_start > 0 AND hop_limit <= hop_start
+                          THEN hop_start - hop_limit ELSE 99 END ASC,
+                     snr DESC, rssi DESC, timestamp DESC, id DESC
+            LIMIT 1
+            """,
+            (source_id,),
+        )
+        source = row["capture_source"] if row else None
+        return {
+            "latest_capture_source": source,
+            "latest_mqtt_topic": row["mqtt_topic"] if source == "mqtt" else None,
+        }
+
     async def get_all_with_signal(self, limit: int = 500) -> list[dict]:
         """Return nodes with latest signal and telemetry from joined tables."""
         rows = await self._db.fetch_all(
@@ -269,7 +295,7 @@ class NodeRepository:
                            ORDER BY packet_last_seen DESC,
                                     CASE WHEN hop_start > 0 AND hop_limit <= hop_start
                                          THEN hop_start - hop_limit ELSE 99 END ASC,
-                                    snr DESC, rssi DESC, timestamp DESC
+                                    snr DESC, rssi DESC, timestamp DESC, id DESC
                        ) AS rn
                 FROM (
                     SELECT packets.*,

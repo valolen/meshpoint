@@ -95,6 +95,7 @@ class Packet:
     signal: Optional[SignalMetrics] = None
     capture_source: str = "unknown"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    mqtt_topic: Optional[str] = None
 
     @property
     def hop_count(self) -> int:

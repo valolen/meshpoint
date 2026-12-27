@@ -448,6 +448,7 @@ class PipelineCoordinator:
         packet = self._decode_mqtt_observation(raw, channel_name, data)
         if packet is None:
             return None
+        packet.mqtt_topic = topic
         try:
             await self._store_mqtt_observation(packet)
         except Exception:

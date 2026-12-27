@@ -310,7 +310,10 @@ class NodeDrawer {
         rows.push(['Protocol', (n.protocol || 'meshtastic').toUpperCase()]);
         const band = this._bandLabel(n.latest_capture_source);
         if (band) rows.push(['Band', band]);
-        if (n.latest_capture_source === 'mqtt') rows.push(['Last source', 'MQTT']);
+        if (n.latest_capture_source === 'mqtt') {
+            rows.push(['Last source', 'MQTT']);
+            rows.push(['MQTT topic', n.latest_mqtt_topic || 'Not recorded']);
+        }
         if (n.firmware_version) rows.push(['Firmware', n.firmware_version]);
         rows.push(['Node ID', `!${n.node_id}`]);
         rows.push(['First Seen', this._formatDate(n.first_seen)]);
@@ -540,7 +543,7 @@ class NodeDrawer {
         } else {
             rows.forEach(([label, value]) => {
                 const row = document.createElement('div');
-                row.className = 'nd-row';
+                row.className = label === 'MQTT topic' ? 'nd-row nd-row--topic' : 'nd-row';
                 row.innerHTML = `<span class="nd-row__label">${label}</span>
                     <span class="nd-row__value">${this._esc(String(value))}</span>`;
                 content.appendChild(row);

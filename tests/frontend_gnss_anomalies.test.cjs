@@ -28,7 +28,7 @@ test("GNSS page loads daily data, distinguishes comparable from missing, and cle
         calls.push(url);
         if(fail) return {ok:false,status:403};
         return {ok:true,json:async()=>({
-            timezone:"UTC", reported_cells:[],
+            timezone:"UTC", origin_cells:[],
             days:[
                 {date:"2020-01-01",positions:4,comparable:3,suspected:2},
                 {date:"2020-01-02",positions:0,comparable:0,suspected:0}
@@ -54,7 +54,7 @@ test("GNSS page loads daily data, distinguishes comparable from missing, and cle
     assert.equal(get("status").textContent,"Administrator access required.");
 });
 
-test("GNSS last-detected list labels reported regions and focuses map", async () => {
+test("GNSS last-detected list labels previous reported regions and focuses map", async () => {
     const elements=new Map();
     const document={
         getElementById(id) {
@@ -79,7 +79,7 @@ test("GNSS last-detected list labels reported regions and focuses map", async ()
     const window={L,createMapTileLayer(m){assert.equal(m,map);usedSharedTiles=true;}};
     const fetch=async()=>({ok:true,json:async()=>({
         timezone:"UTC",cell_center_max_km:10,min_cell_nodes:2,
-        reported_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
+        origin_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
         recent_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3,last_detected:"2020-01-02",place:{city:"Example City",country:"Example Country",distance_km:4}}],
         days:[]
     })});
@@ -96,5 +96,6 @@ test("GNSS last-detected list labels reported regions and focuses map", async ()
     row.events.click();
     assert.equal(fits.length,2);
     assert.equal(JSON.stringify(fits[1]),JSON.stringify([[40,10],[40.1,10.13]]));
+    assert.match(document.getElementById("gnss-map-status").textContent,/Previous reported regions/);
     assert.match(document.getElementById("gnss-map-status").textContent,/within 10 km/);
 });

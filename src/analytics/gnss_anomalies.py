@@ -7,10 +7,13 @@ import sqlite3
 from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, time, timedelta, timezone
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 BASELINE_AGE = timedelta(hours=24)
+BASELINE_CONFIRM_KM = 20
+BASELINE_CONFIRM_SECONDS = 60
 MAX_SPEED_KMH = 1200
 MIN_JUMP_KM = 50
 MAX_ROWS = 250_000
@@ -89,6 +92,15 @@ def nearest_place(lat, lon):
             "distance_km": round(distance_km((lat, lon), (city_lat, city_lon)))}
 
 
+@dataclass
+class Baseline:
+    observed_at: datetime
+    position: tuple[float, float]
+    anchor_at: datetime
+    anchor: tuple[float, float]
+    confirmed: bool = False
+
+
 def summarize(db_path, days=7, now=None):
     if not 1 <= days <= 30:
         raise ValueError("days must be between 1 and 30")
@@ -109,6 +121,14 @@ def summarize(db_path, days=7, now=None):
     cell_counts = defaultdict(int)
     cell_nodes = defaultdict(set)
     cell_last_day = {}
+    pending = defaultdict(list)
+    unknown_origin = 0
+
+    def add_origin(node, day, cell):
+        cell_counts[cell] += 1
+        cell_nodes[cell].add(node)
+        cell_last_day[cell] = max(day, cell_last_day.get(cell, day))
+
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         rows = db.execute(
             """SELECT source_id, timestamp, decoded_payload
@@ -135,25 +155,43 @@ def summarize(db_path, days=7, now=None):
             if item is not None:
                 item["positions"] += 1
             previous = baseline.get(node)
-            if previous is None or t-previous[0] > BASELINE_AGE:
-                baseline[node] = (t, p)
+            if previous is None or t-previous.observed_at > BASELINE_AGE:
+                baseline[node] = Baseline(t, p, t, p)
+                pending.pop(node, None)
                 continue
-            elapsed = (t-previous[0]).total_seconds()
+            elapsed = (t-previous.observed_at).total_seconds()
             if elapsed <= 0:
                 continue
             if item is not None:
                 item["comparable"] += 1
-            km = distance_km(previous[1], p)
+            km = distance_km(previous.position, p)
             if km >= MIN_JUMP_KM and km * 3600 / elapsed > MAX_SPEED_KMH:
                 if item is not None:
                     item["suspected"] += 1
-                    cell = cell_for_position(p)
-                    cell_counts[cell] += 1
-                    cell_nodes[cell].add(node)
-                    cell_last_day[cell] = day
+                    cell = cell_for_position(previous.position)
+                    if previous.confirmed:
+                        add_origin(node, day, cell)
+                    else:
+                        unknown_origin += 1
+                        pending[node].append((day, cell))
                 # Do not promote an implausible position to a baseline.
                 continue
-            baseline[node] = (t, p)
+
+            # A repeated nearby observation (including a return after a
+            # rejected jump) corroborates the earlier reported region.
+            # A plausible relocation starts a new, unconfirmed region.
+            if distance_km(previous.anchor, p) > BASELINE_CONFIRM_KM:
+                baseline[node] = Baseline(t, p, t, p)
+                pending.pop(node, None)
+            else:
+                previous.observed_at = t
+                previous.position = p
+                if (not previous.confirmed
+                        and (t-previous.anchor_at).total_seconds() >= BASELINE_CONFIRM_SECONDS):
+                    previous.confirmed = True
+                    for event_day, cell in pending.pop(node, []):
+                        add_origin(node, event_day, cell)
+                        unknown_origin -= 1
     cells = [{"south": cell[0], "west": cell[1], "north": cell[2], "east": cell[3],
               "observations": count}
              for cell, count in sorted(cell_counts.items())
@@ -166,7 +204,10 @@ def summarize(db_path, days=7, now=None):
         cell = (c["south"], c["west"], c["north"], c["east"])
         place = nearest_place((cell[0]+cell[2])/2, (cell[1]+cell[3])/2)
         recent.append({**c, "last_detected": cell_last_day[cell], "place": place})
+    mapped_count = sum(c["observations"] for c in cells)
     return {"days": list(result.values()), "timezone": "UTC", "recent_cells": recent,
-            "reported_cells": cells, "cell_center_max_km": CELL_CENTER_MAX_KM, "min_cell_nodes": MIN_CELL_NODES,
+            "origin_cells": cells, "unknown_origin": unknown_origin,
+            "below_map_threshold": sum(cell_counts.values()) - mapped_count,
+            "cell_center_max_km": CELL_CENTER_MAX_KM, "min_cell_nodes": MIN_CELL_NODES,
             "min_jump_km": MIN_JUMP_KM, "max_speed_kmh": MAX_SPEED_KMH,
             "baseline_hours": 24}

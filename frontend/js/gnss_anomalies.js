@@ -22,7 +22,7 @@
         }
         cells.clearLayers();
         const allBounds = [];
-        for (const c of report.reported_cells) {
+        for (const c of report.origin_cells || []) {
             const bounds = [[c.south,c.west],[c.north,c.east]];
             if (!bounds.flat().every(Number.isFinite)) continue;
             allBounds.push(...bounds);
@@ -35,9 +35,10 @@
             map.fitBounds(allBounds,{maxZoom:9,padding:[20,20]});
         }
         fittedCells = signature;
-        $("map-status").textContent = allBounds.length
-            ? `Cell centers within ${report.cell_center_max_km} km of reported coordinates; minimum ${report.min_cell_nodes} distinct sources per cell.`
-            : `No reported cells with at least ${report.min_cell_nodes} distinct sources.`;
+        const summary = allBounds.length
+            ? `Previous reported regions · ≥${report.min_cell_nodes} distinct sources per cell · center within ${report.cell_center_max_km} km.`
+            : `No previous regions with at least ${report.min_cell_nodes} distinct sources.`;
+        $("map-status").textContent = summary + ` Unknown origin: ${report.unknown_origin ?? 0} · Below map threshold: ${report.below_map_threshold ?? 0}.`;
     }
     function renderRecent(report) {
         const list = $("recent");
@@ -59,7 +60,7 @@
             });
             list.append(button);
         }
-        if(!list.children.length) list.append(make("p","No qualifying reported regions in this period.","gnss-recent-empty"));
+        if(!list.children.length) list.append(make("p","No qualifying previous regions in this period.","gnss-recent-empty"));
     }
     function render(report) {
         const days = report.days;

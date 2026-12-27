@@ -16,11 +16,20 @@ collisions, coordinate rounding and timestamp uncertainty can produce false
 positives or negatives. A node with no previously observed position cannot
 be classified. Reports are limited by existing packet retention.
 
-The map shows only approximately 11 km grid cells (center within 10 km of the reported coordinates) of **reported anomalous coordinates**
+The map shows only approximately 11 km grid cells (center within 10 km of earlier reported coordinates) of **corroborated previous reported regions**
 aggregated across the period, with at least two distinct sources per cell (experimental threshold).
 No individual identifiers or precise coordinates are returned by the API.
 
-**Last Detected** lists up to 30 qualifying reported regions by most recent UTC
+An origin needs two nearby observations (within 20 km, at least 60 seconds
+apart). A return after an implausible jump can corroborate the earlier
+reported region retrospectively within the analysis window. A plausible
+relocation or stale baseline starts a new unconfirmed region. If a jump
+has no corroborated previous region, it remains in the anomaly count
+but is excluded from the map. Confirmed regions below the distinct-source
+threshold are also counted separately. Corroboration does not prove the
+earlier reported region is the device's real location.
+
+**Last Detected** lists up to 30 qualifying previous reported regions by most recent UTC
 day, with observation counts and the nearest populated place to each cell's
 center. Selecting an entry focuses the corresponding aggregate area on the
 map. The country is the catalogued country of the nearest listed place,

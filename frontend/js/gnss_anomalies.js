@@ -7,7 +7,7 @@
         if (cls) el.className = cls;
         return el;
     };
-    let request = 0, map = null, cells = null;
+    let request = 0, map = null, cells = null, fittedCells = null;
     function renderMap(report) {
         if (!window.L) {
             $("map-status").textContent = "Map unavailable.";
@@ -15,19 +15,28 @@
         }
         if (!map) {
             map = L.map($("map"), {worldCopyJump:true}).setView([15,0],2);
-            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-                {attribution:"© OpenStreetMap contributors",maxZoom:6}).addTo(map);
+            if (window.createMapTileLayer) window.createMapTileLayer(map);
+            else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {attribution:"© OpenStreetMap contributors",maxZoom:12}).addTo(map);
             cells = L.layerGroup().addTo(map);
         }
         cells.clearLayers();
+        const allBounds = [];
         for (const c of report.reported_cells) {
-            const bounds = [[c.south,c.west],[c.south+report.cell_degrees,c.west+report.cell_degrees]];
+            const bounds = [[c.south,c.west],[c.north,c.east]];
+            if (!bounds.flat().every(Number.isFinite)) continue;
+            allBounds.push(...bounds);
             L.rectangle(bounds,{color:"#16a9c4",weight:1,fillOpacity:0.35})
                 .bindTooltip(String(c.observations)+" anomalous observations").addTo(cells);
         }
         map.invalidateSize();
-        $("map-status").textContent = report.reported_cells.length
-            ? `${report.cell_degrees}° cells of reported coordinates; minimum ${report.min_cell_nodes} distinct sources per cell.`
+        const signature = JSON.stringify(allBounds);
+        if (allBounds.length && signature !== fittedCells) {
+            map.fitBounds(allBounds,{maxZoom:9,padding:[20,20]});
+        }
+        fittedCells = signature;
+        $("map-status").textContent = allBounds.length
+            ? `Cell centers within ${report.cell_center_max_km} km of reported coordinates; minimum ${report.min_cell_nodes} distinct sources per cell.`
             : `No reported cells with at least ${report.min_cell_nodes} distinct sources.`;
     }
     async function importArchive() {

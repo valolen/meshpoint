@@ -69,3 +69,7 @@
 .gnss-archive a {color:var(--accent-cyan)}
 #gnss-map {height:320px;min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:6px}
 #gnss-map-status {margin-top:6px;font-size:12px}
+
+#gnss-map .leaflet-tile-pane {filter:invert(1) hue-rotate(180deg) saturate(0.22) brightness(0.72) contrast(1.22)}
+#gnss-map .leaflet-control-attribution {background:var(--bg-card);color:var(--text-secondary)}
+#gnss-map .leaflet-control-attribution a {color:var(--accent-cyan)}

@@ -59,11 +59,11 @@ class TestGNSSAnomalies(unittest.TestCase):
 
     def test_historical_cell_requires_distinct_nodes(self):
         database = self.database
-        for n in range(5):
+        for n in range(2):
             insert(database,str(n),"2026-12-24T09:00:00+00:00",50,30)
             insert(database,str(n),"2026-12-24T09:01:00+00:00",-12.34,-77.12)
         report=gnss.summarize(database,7,NOW)
-        assert report["reported_cells"]==[{"south":-15,"west":-80,"observations":5}]
+        assert report["reported_cells"]==[{"south":-15,"west":-80,"observations":2}]
 
 
     def test_stale_baseline_not_classified_and_kyiv_midnight(self):

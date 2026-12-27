@@ -52,3 +52,41 @@ test("GNSS page loads daily data, distinguishes no alert from missing, and clear
     assert.equal(get("rows").children.length,0);
     assert.equal(get("status").textContent,"Administrator access required.");
 });
+
+test("GNSS map uses per-cell geographic bounds and shared map tiles", async () => {
+    const elements=new Map();
+    const document={
+        getElementById(id) {
+            if(!elements.has(id)) elements.set(id,new Element());
+            return elements.get(id);
+        },
+        createElement(){return new Element();}
+    };
+    const rectangles=[], fits=[];
+    let usedSharedTiles=false;
+    const map={
+        setView(){return this;},
+        invalidateSize(){},
+        fitBounds(bounds){fits.push(bounds);}
+    };
+    const layer={addTo(){return this;},clearLayers(){}};
+    const L={
+        map(){return map;},
+        layerGroup(){return layer;},
+        rectangle(bounds){rectangles.push(bounds);return {bindTooltip(){return this;},addTo(){return this;}};}
+    };
+    const window={L,createMapTileLayer(m){assert.equal(m,map);usedSharedTiles=true;}};
+    const fetch=async()=>({ok:true,json:async()=>({
+        timezone:"Europe/Kyiv",cell_center_max_km:10,min_cell_nodes:2,
+        reported_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
+        days:[]
+    })});
+    const code=fs.readFileSync(path.join(__dirname,"../frontend/js/gnss_anomalies.js"),"utf8");
+    vm.runInNewContext(code,{window,L,document,fetch,encodeURIComponent});
+    window.bindGNSSAnomalies({onRouteChange(fn){fn("gnss-anomalies");}});
+    await new Promise(setImmediate);
+    assert.equal(usedSharedTiles,true);
+    assert.equal(JSON.stringify(rectangles),JSON.stringify([[[40,10],[40.1,10.13]]]));
+    assert.equal(fits.length,1);
+    assert.match(document.getElementById("gnss-map-status").textContent,/within 10 km/);
+});

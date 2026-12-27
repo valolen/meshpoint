@@ -1,0 +1,105 @@
+"""Offline regression coverage for the GNSS history report."""
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import tempfile
+import unittest
+
+from src.analytics import gnss_anomalies as gnss
+
+NOW = datetime(2026, 12, 27, 12, tzinfo=timezone.utc)
+
+
+def insert(path, node, time, lat, lon, *, packet_type="position", decrypted=1, protocol="meshtastic"):
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO packets VALUES(NULL,?,?,?,?,?,?)",
+                   (node, time, json.dumps({"latitude":lat,"longitude":lon}), packet_type, protocol, decrypted))
+
+
+class TestGNSSAnomalies(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.database = Path(tmp.name) / "packets.sqlite"
+        with sqlite3.connect(self.database) as db:
+            db.execute("""CREATE TABLE packets (
+                id INTEGER PRIMARY KEY, source_id TEXT, timestamp TEXT,
+                decoded_payload TEXT, packet_type TEXT, protocol TEXT, decrypted INTEGER)""")
+
+    def test_distance_and_validation(self):
+        self.assertAlmostEqual(gnss.distance_km((0, 179.9), (0, -179.9)), 22.24, delta=.1)
+        self.assertAlmostEqual(gnss.distance_km((90,0),(-90,0)), 20015, delta=1)
+        for bad in ('null','[]','{}','{"latitude":true,"longitude":2}',
+                    '{"latitude":91,"longitude":2}','{"latitude":0,"longitude":0}',
+                    '{"latitude":NaN,"longitude":1}','invalid'):
+            assert gnss.coordinates(bad) is None
+
+
+    def test_jumps_do_not_replace_baseline_and_latest_days_are_excluded(self):
+        database = self.database
+        insert(database,"a","2026-12-24T09:00:00+00:00",50,30)
+        insert(database,"!A","2026-12-24T09:01:00+00:00",-12,-77)
+        insert(database,"a","2026-12-24T09:02:00+00:00",-12,-77)
+        insert(database,"a","2026-12-24T09:03:00+00:00",50.001,30)
+        insert(database,"a","2026-12-24T09:04:00+00:00",0,0)
+        insert(database,"a","2026-12-24T09:05:00+00:00",-12,-77,decrypted=0)
+        insert(database,"a","2026-12-24T09:06:00+00:00",-12,-77,packet_type="text")
+        insert(database,"a","2026-12-24T09:07:00+00:00",-12,-77,protocol="meshcore")
+        insert(database,"a","2026-12-26T09:00:00+00:00",50,30)
+        report=gnss.summarize(database,7,NOW)
+        day=next(x for x in report["days"] if x["date"]=="2026-12-24")
+        assert (day["positions"],day["comparable"],day["suspected"])==(4,3,2)
+        assert day["alert_seconds"] is None
+        assert report["days"][-1]["date"]=="2026-12-25"
+        assert not report["reported_cells"]
+        assert "source_id" not in json.dumps(report)
+
+
+    def test_historical_cell_requires_distinct_nodes(self):
+        database = self.database
+        for n in range(5):
+            insert(database,str(n),"2026-12-24T09:00:00+00:00",50,30)
+            insert(database,str(n),"2026-12-24T09:01:00+00:00",-12.34,-77.12)
+        report=gnss.summarize(database,7,NOW)
+        assert report["reported_cells"]==[{"south":-15,"west":-80,"observations":5}]
+
+
+    def test_stale_baseline_not_classified_and_kyiv_midnight(self):
+        database = self.database
+        insert(database,"a","2026-12-22T06:00:00+00:00",50,30)
+        insert(database,"a","2026-12-23T22:01:00+00:00",-12,-77)
+        report=gnss.summarize(database,7,NOW)
+        day=next(x for x in report["days"] if x["date"]=="2026-12-24")
+        assert (day["positions"],day["comparable"],day["suspected"])==(1,0,0)
+
+
+    def test_import_daily_archive_atomic_and_unknown_days(self):
+        database = self.database
+        data="date,alert_count,alert_seconds\n2026-12-24,1,0\n2026-12-25,2,3600\n2026-12-26,3,1200\n"
+        assert gnss.import_daily_alerts(database,data,NOW)==2
+        file=database.parent/"gnss-alert-daily.csv"
+        old=file.read_text()
+        assert "alert_count" not in old and "2026-12-26" not in old
+        assert "2026-12-24,0" in old
+        with self.assertRaises(ValueError):
+            gnss.import_daily_alerts(database,"date,alert_seconds\n2026-12-25,999999",NOW)
+        assert file.read_text()==old
+        report=gnss.summarize(database,7,NOW)
+        assert report["days"][-1]["alert_seconds"]==3600
+        assert report["days"][-2]["alert_seconds"]==0
+        assert report["days"][-3]["alert_seconds"] is None
+
+
+    def test_report_limits(self):
+        database = self.database
+        with self.assertRaises(ValueError):
+            gnss.summarize(database,31,NOW)
+        old = gnss.MAX_ROWS
+        self.addCleanup(setattr, gnss, "MAX_ROWS", old)
+        gnss.MAX_ROWS = 1
+        insert(database,"a","2026-12-24T09:00:00+00:00",50,30)
+        insert(database,"a","2026-12-24T09:01:00+00:00",51,30)
+        with self.assertRaises(ValueError):
+            gnss.summarize(database,7,NOW)

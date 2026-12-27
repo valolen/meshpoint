@@ -464,6 +464,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         return bool(wrapper and wrapper.channel_snapshot().get('started'))
 
     app.include_router(build_rf_monitor_router(config, scanner_radio_ready))
+    from src.api.routes.gnss_routes import build_router as build_gnss_router
+    app.include_router(build_gnss_router(config))
 
     @app.get("/api/concentrator/channels", dependencies=protected)
     async def concentrator_channels():

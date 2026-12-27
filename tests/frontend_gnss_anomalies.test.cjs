@@ -11,7 +11,7 @@ class Element {
     addEventListener(name,fn) { this.events[name]=fn; }
 }
 
-test("GNSS page loads daily data, distinguishes no alert from missing, and clears failed reports", async () => {
+test("GNSS page loads daily data, distinguishes comparable from missing, and clears failed reports", async () => {
     const elements = new Map();
     const document={
         getElementById(id) {
@@ -28,10 +28,10 @@ test("GNSS page loads daily data, distinguishes no alert from missing, and clear
         calls.push(url);
         if(fail) return {ok:false,status:403};
         return {ok:true,json:async()=>({
-            timezone:"Europe/Kyiv", reported_cells:[],
+            timezone:"UTC", reported_cells:[],
             days:[
-                {date:"2020-01-01",positions:4,comparable:3,suspected:2,alert_seconds:0},
-                {date:"2020-01-02",positions:0,comparable:0,suspected:0,alert_seconds:null}
+                {date:"2020-01-01",positions:4,comparable:3,suspected:2},
+                {date:"2020-01-02",positions:0,comparable:0,suspected:0}
             ]
         })};
     };
@@ -44,8 +44,9 @@ test("GNSS page loads daily data, distinguishes no alert from missing, and clear
     await new Promise(setImmediate);
     assert.equal(calls[0],"/api/gnss-anomalies/history?days=7");
     assert.equal(get("summary").children[3].children[1].textContent,"66.7%");
-    assert.equal(get("rows").children[0].children[5].textContent,"0 h 0 min");
-    assert.equal(get("rows").children[1].children[5].textContent,"—");
+    assert.equal(get("rows").children[0].children.length,5);
+    assert.equal(get("rows").children[1].children.length,5);
+    assert.match(get("status").textContent,/UTC/);
     assert.equal(get("rows").children[1].children[4].textContent,"—");
     fail=true;
     await get("refresh").events.click();
@@ -77,7 +78,7 @@ test("GNSS map uses per-cell geographic bounds and shared map tiles", async () =
     };
     const window={L,createMapTileLayer(m){assert.equal(m,map);usedSharedTiles=true;}};
     const fetch=async()=>({ok:true,json:async()=>({
-        timezone:"Europe/Kyiv",cell_center_max_km:10,min_cell_nodes:2,
+        timezone:"UTC",cell_center_max_km:10,min_cell_nodes:2,
         reported_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
         days:[]
     })});

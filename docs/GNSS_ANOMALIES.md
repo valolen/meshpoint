@@ -3,7 +3,7 @@
 Open **Status → GNSS Anomalies** as an administrator. Derived historical
 diagnostics use the existing Meshtastic position packet history in SQLite
 (read-only). There are no changes to packet routing, the node map, RF, MQTT,
-or ACK handling. The report uses completed Kyiv calendar days, omitting
+or ACK handling. The report uses completed UTC calendar days, omitting
 today and yesterday, and is limited to 30 days and 250,000 input rows.
 
 A valid position observation is comparable only if a preceding baseline
@@ -19,12 +19,3 @@ be classified. Reports are limited by existing packet retention.
 The map shows only approximately 11 km grid cells (center within 10 km of the reported coordinates) of **reported anomalous coordinates**
 aggregated across the period, with at least two distinct sources per cell (experimental threshold).
 No individual identifiers or precise coordinates are returned by the API.
-
-Optionally download the historical Kyiv City daily CSV from
-https://air-alert-stat.com/en/open-data (date and alert_seconds columns),
-choose it in the GUI and click **Import archive**. The import replaces
-the prior archive with validated historical daily durations, saved locally
-beside the packet database as gnss-alert-daily.csv. Current/recent days are
-ignored. Missing dates are unknown, not zero. Daily juxtaposition does not
-establish a causal connection with GNSS anomalies. No live alert service or
-automatic fetching is provided.

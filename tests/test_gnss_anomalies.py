@@ -51,7 +51,7 @@ class TestGNSSAnomalies(unittest.TestCase):
         report=gnss.summarize(database,7,NOW)
         day=next(x for x in report["days"] if x["date"]=="2026-12-24")
         assert (day["positions"],day["comparable"],day["suspected"])==(4,3,2)
-        assert day["alert_seconds"] is None
+        assert set(day)=={"date","positions","comparable","suspected"}
         assert report["days"][-1]["date"]=="2026-12-25"
         assert not report["reported_cells"]
         assert "source_id" not in json.dumps(report)
@@ -79,31 +79,23 @@ class TestGNSSAnomalies(unittest.TestCase):
                 self.assertLessEqual(lon,east+1e-9)
 
 
-    def test_stale_baseline_not_classified_and_kyiv_midnight(self):
+    def test_stale_baseline_not_classified_and_utc_midnight(self):
         database = self.database
         insert(database,"a","2026-12-22T06:00:00+00:00",50,30)
-        insert(database,"a","2026-12-23T22:01:00+00:00",-12,-77)
+        insert(database,"a","2026-12-24T00:01:00+00:00",-12,-77)
         report=gnss.summarize(database,7,NOW)
         day=next(x for x in report["days"] if x["date"]=="2026-12-24")
         assert (day["positions"],day["comparable"],day["suspected"])==(1,0,0)
 
 
-    def test_import_daily_archive_atomic_and_unknown_days(self):
-        database = self.database
-        data="date,alert_count,alert_seconds\n2026-12-24,1,0\n2026-12-25,2,3600\n2026-12-26,3,1200\n"
-        assert gnss.import_daily_alerts(database,data,NOW)==2
-        file=database.parent/"gnss-alert-daily.csv"
-        old=file.read_text()
-        assert "alert_count" not in old and "2026-12-26" not in old
-        assert "2026-12-24,0" in old
-        with self.assertRaises(ValueError):
-            gnss.import_daily_alerts(database,"date,alert_seconds\n2026-12-25,999999",NOW)
-        assert file.read_text()==old
-        report=gnss.summarize(database,7,NOW)
-        assert report["days"][-1]["alert_seconds"]==3600
-        assert report["days"][-2]["alert_seconds"]==0
-        assert report["days"][-3]["alert_seconds"] is None
-
+    def test_report_uses_only_packet_data_and_utc(self):
+        # A stray file in the data directory does not participate in analysis.
+        path=self.database.parent/"other-daily.csv"
+        path.write_text("date,value\n2026-12-25,3600\n")
+        report=gnss.summarize(self.database,7,NOW)
+        assert report["timezone"]=="UTC"
+        assert all(set(d)=={"date","positions","comparable","suspected"} for d in report["days"])
+        assert path.read_text()=="date,value\n2026-12-25,3600\n"
 
     def test_report_limits(self):
         database = self.database

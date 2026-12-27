@@ -1,10 +1,6 @@
 """Retrospective GNSS position consistency diagnostics; no live tracking."""
 from __future__ import annotations
 
-import csv
-import io
-import os
-import tempfile
 import json
 import math
 import sqlite3
@@ -12,9 +8,7 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-KYIV = ZoneInfo("Europe/Kyiv")
 BASELINE_AGE = timedelta(hours=24)
 MAX_SPEED_KMH = 1200
 MIN_JUMP_KM = 50
@@ -22,7 +16,6 @@ MAX_ROWS = 250_000
 CELL_LAT_DEGREES = 0.1
 CELL_CENTER_MAX_KM = 10
 MIN_CELL_NODES = 2
-MAX_ALERT_CSV_SIZE = 256_000
 
 
 def distance_km(a, b):
@@ -44,67 +37,6 @@ def coordinates(payload):
         return float(lat), float(lon)
     except (TypeError, ValueError, KeyError):
         return None
-
-
-def daily_alerts(path, start, end):
-    """Optional offline CSV of *daily* durations; absent dates remain unknown."""
-    values = {}
-    if not path.is_file():
-        return values
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            try:
-                day = datetime.strptime(row["date"], "%Y-%m-%d").date()
-                seconds = int(row["alert_seconds"])
-                if start <= day < end and 0 <= seconds <= 90000:
-                    values[day.isoformat()] = seconds
-            except (KeyError, TypeError, ValueError):
-                continue
-    return values
-
-
-def import_daily_alerts(db_path, contents, now=None):
-    """Replace the optional daily-only archive atomically; never retain raw input."""
-    if len(contents) > MAX_ALERT_CSV_SIZE:
-        raise ValueError("CSV too large")
-    now = now or datetime.now(timezone.utc)
-    end = now.astimezone(KYIV).date() - timedelta(days=1)
-    reader = csv.DictReader(io.StringIO(contents.lstrip("\ufeff")))
-    if not reader.fieldnames or not {"date", "alert_seconds"} <= set(reader.fieldnames):
-        raise ValueError("CSV requires date and alert_seconds")
-    values = {}
-    for row in reader:
-        try:
-            day = datetime.strptime(row["date"], "%Y-%m-%d").date()
-            seconds = int(row["alert_seconds"])
-            start = datetime.combine(day, time.min, KYIV).astimezone(timezone.utc)
-            stop = datetime.combine(day+timedelta(days=1), time.min, KYIV).astimezone(timezone.utc)
-            if not 0 <= seconds <= (stop-start).total_seconds():
-                raise ValueError
-        except (KeyError, TypeError, ValueError, OverflowError):
-            raise ValueError("Invalid daily duration") from None
-        if day >= end:
-            continue
-        key = day.isoformat()
-        if key in values and values[key] != seconds:
-            raise ValueError("Conflicting dates")
-        values[key] = seconds
-    if not values:
-        raise ValueError("No eligible historical dates")
-    path = Path(db_path).parent / "gnss-alert-daily.csv"
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", dir=path.parent,
-                                     prefix=".gnss-alert-", delete=False) as f:
-        tmp = Path(f.name)
-        try:
-            writer = csv.writer(f)
-            writer.writerow(["date", "alert_seconds"])
-            writer.writerows(sorted(values.items()))
-            f.flush()
-            os.fsync(f.fileno())
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
-    return len(values)
 
 
 def cell_for_position(p):
@@ -133,17 +65,16 @@ def summarize(db_path, days=7, now=None):
     now = now or datetime.now(timezone.utc)
     # Completed calendar days only. The newest day is omitted, to avoid
     # turning historical diagnostics into a real-time interference monitor.
-    end = now.astimezone(KYIV).date() - timedelta(days=1)
+    end = now.astimezone(timezone.utc).date() - timedelta(days=1)
     start = end - timedelta(days=days)
-    lower = datetime.combine(start, time.min, KYIV).astimezone(timezone.utc)
-    upper = datetime.combine(end, time.min, KYIV).astimezone(timezone.utc)
+    lower = datetime.combine(start, time.min, timezone.utc)
+    upper = datetime.combine(end, time.min, timezone.utc)
     db_path = Path(db_path)
-    alerts = daily_alerts(db_path.parent / "gnss-alert-daily.csv", start, end)
     result = {}
     for i in range(days):
         day = (start + timedelta(days=i)).isoformat()
         result[day] = {"date": day, "positions": 0, "comparable": 0,
-                       "suspected": 0, "alert_seconds": alerts.get(day)}
+                       "suspected": 0}
     baseline = {}
     cell_counts = defaultdict(int)
     cell_nodes = defaultdict(set)
@@ -168,7 +99,7 @@ def summarize(db_path, days=7, now=None):
             except (ValueError, TypeError):
                 continue
             node = node.lower().removeprefix("!")
-            day = t.astimezone(KYIV).date().isoformat()
+            day = t.astimezone(timezone.utc).date().isoformat()
             item = result.get(day)
             if item is not None:
                 item["positions"] += 1
@@ -195,7 +126,7 @@ def summarize(db_path, days=7, now=None):
               "observations": count}
              for cell, count in sorted(cell_counts.items())
              if len(cell_nodes[cell]) >= MIN_CELL_NODES]
-    return {"days": list(result.values()), "timezone": "Europe/Kyiv",
+    return {"days": list(result.values()), "timezone": "UTC",
             "reported_cells": cells, "cell_center_max_km": CELL_CENTER_MAX_KM, "min_cell_nodes": MIN_CELL_NODES,
             "min_jump_km": MIN_JUMP_KM, "max_speed_kmh": MAX_SPEED_KMH,
             "baseline_hours": 24}

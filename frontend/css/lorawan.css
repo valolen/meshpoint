@@ -65,7 +65,6 @@
 
 .section[data-section="gnss-anomalies"] {min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden}
 
-.gnss-archive a {color:var(--accent-cyan)}
 .gnss-monitor {padding:8px}
 .gnss-monitor header {gap:8px}
 .gnss-monitor h1 {margin:2px 0;font-size:19px}
@@ -81,11 +80,6 @@
 #gnss-chart {align-content:start;max-height:clamp(200px,calc(100vh - 410px),740px);gap:5px;padding:8px;border:0;border-radius:0}
 #gnss-chart .rfm-bar-row {grid-template-columns:77px minmax(0,1fr) 48px;gap:6px;font-size:11px}
 #gnss-chart .rfm-bar-track {height:9px}
-.gnss-archive-panel {padding:8px;border-top:1px solid var(--border);font-size:12px}
-.gnss-archive-panel summary {cursor:pointer}
-.gnss-archive {margin:8px 0 0;gap:6px}
-.gnss-archive label {min-width:0;flex:1 1 100%;flex-wrap:wrap}
-.gnss-archive input[type=file] {min-width:0;max-width:100%;box-sizing:border-box}
 .gnss-history {height:auto;margin-top:8px}
 .gnss-history .tablewrap {max-height:190px;border:0;border-radius:0;overflow:auto}
 .gnss-history thead {position:sticky;top:0;z-index:1}
@@ -103,3 +97,6 @@
 #gnss-map .leaflet-tile-pane {filter:invert(1) hue-rotate(180deg) saturate(0.22) brightness(0.72) contrast(1.22)}
 #gnss-map .leaflet-control-attribution {background:var(--bg-card);color:var(--text-secondary)}
 #gnss-map .leaflet-control-attribution a {color:var(--accent-cyan)}
+
+.gnss-method {margin-top:8px;color:var(--text-secondary);font-size:12px}
+.gnss-method summary {cursor:pointer}

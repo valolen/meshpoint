@@ -43,7 +43,7 @@ test("GNSS page loads daily data, distinguishes no alert from missing, and clear
     routeChange("gnss-anomalies");
     await new Promise(setImmediate);
     assert.equal(calls[0],"/api/gnss-anomalies/history?days=7");
-    assert.equal(get("summary").children[3].children[0].textContent,"66.7%");
+    assert.equal(get("summary").children[3].children[1].textContent,"66.7%");
     assert.equal(get("rows").children[0].children[5].textContent,"0 h 0 min");
     assert.equal(get("rows").children[1].children[5].textContent,"—");
     assert.equal(get("rows").children[1].children[4].textContent,"—");

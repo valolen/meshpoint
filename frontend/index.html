@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-gnss-3" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-gnss-4" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -556,16 +556,16 @@
                         </div>
                     </header>
                     <div id="gnss-status" role="status">Not loaded yet.</div>
+                    <div class="dashboard__stats" id="gnss-summary" aria-label="Anomaly totals"></div>
                     <div class="gnss-workspace">
-                        <div class="gnss-map-panel">
-                            <h2>Reported anomaly regions</h2>
-                            <div id="gnss-map" aria-label="Historical reported anomaly regions"></div>
+                        <div class="gnss-map-panel panel">
+                            <div class="panel__header">Reported anomaly regions</div>
+                            <div id="gnss-map" class="panel__body map-container" aria-label="Historical reported anomaly regions"></div>
                             <div id="gnss-map-status" role="status"></div>
                         </div>
-                        <aside class="gnss-stats-panel" aria-label="Anomaly statistics">
-                            <div class="cards" id="gnss-summary"></div>
-                            <h2>Suspected position anomalies</h2>
-                            <div id="gnss-chart" class="rfm-chart"></div>
+                        <aside class="gnss-stats-panel panel" aria-label="Anomaly statistics">
+                            <div class="panel__header">Suspected position anomalies</div>
+                            <div id="gnss-chart" class="rfm-chart panel__body"></div>
                             <details class="gnss-archive-panel">
                                 <summary>Kyiv daily alert archive</summary>
                                 <div class="rfm-filters gnss-archive">
@@ -577,8 +577,10 @@
                             </details>
                         </aside>
                     </div>
-                    <h2>Daily history</h2>
-                    <div class="tablewrap"><table><thead><tr><th>Date</th><th>Positions</th><th>Comparable</th><th>Suspected</th><th>Share</th><th>Kyiv alert duration</th></tr></thead><tbody id="gnss-rows"></tbody></table></div>
+                    <div class="gnss-history panel">
+                    <div class="panel__header">Daily history</div>
+                    <div class="tablewrap panel__body"><table><thead><tr><th>Date</th><th>Positions</th><th>Comparable</th><th>Suspected</th><th>Share</th><th>Kyiv alert duration</th></tr></thead><tbody id="gnss-rows"></tbody></table></div>
+                    </div>
                     <p>Historical, aggregate diagnostics. A jump of at least 50 km at an implied speed over 1,200 km/h is a suspected anomaly, not proof of spoofing. A recent baseline is required. Only historical aggregate reported locations are shown, not inferred actual locations or individual devices. Alert durations are optional imported daily Kyiv data; missing values are unknown. Importing replaces the previous alert archive.</p>
                 </div>
             </section>
@@ -1188,7 +1190,7 @@
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
     <script src="js/rf_monitor.js?v=1"></script>
-    <script src="js/gnss_anomalies.js?v=3"></script>
+    <script src="js/gnss_anomalies.js?v=4"></script>
     <script src="js/recovery_settings.js?v=3"></script>
     <script src="js/concentrator_channels.js?v=axon-if-rx-1"></script>
     <script src="js/app.js?v=axon-gnss-1"></script>

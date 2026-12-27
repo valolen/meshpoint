@@ -68,8 +68,8 @@
         $("summary").replaceChildren();
         for(const [label,value] of [["Positions",sum("positions")],["Comparable",comparable],
             ["Suspected anomalies",suspects],["Anomaly share",rate(suspects,comparable)]]) {
-            const card = make("div",null,"card");
-            card.append(make("strong",String(value)),make("span",label));
+            const card = make("div",null,"stat-card");
+            card.append(make("div",label,"stat-card__label"),make("div",String(value),"stat-card__value"));
             $("summary").append(card);
         }
         $("rows").replaceChildren();

@@ -121,12 +121,16 @@ def summarize(db_path, days=7, now=None):
     cell_counts = defaultdict(int)
     cell_nodes = defaultdict(set)
     cell_last_day = {}
+    cell_daily_counts = defaultdict(lambda: defaultdict(int))
+    cell_daily_nodes = defaultdict(lambda: defaultdict(set))
     pending = defaultdict(list)
     unknown_origin = 0
 
     def add_origin(node, day, cell):
         cell_counts[cell] += 1
         cell_nodes[cell].add(node)
+        cell_daily_counts[cell][day] += 1
+        cell_daily_nodes[cell][day].add(node)
         cell_last_day[cell] = max(day, cell_last_day.get(cell, day))
 
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
@@ -192,10 +196,19 @@ def summarize(db_path, days=7, now=None):
                     for event_day, cell in pending.pop(node, []):
                         add_origin(node, event_day, cell)
                         unknown_origin -= 1
-    cells = [{"south": cell[0], "west": cell[1], "north": cell[2], "east": cell[3],
-              "observations": count}
-             for cell, count in sorted(cell_counts.items())
-             if len(cell_nodes[cell]) >= MIN_CELL_NODES]
+    cells = []
+    for cell, count in sorted(cell_counts.items()):
+        if len(cell_nodes[cell]) < MIN_CELL_NODES:
+            continue
+        # Apply the distinct-source threshold independently to daily details.
+        # Do not expose IDs, exact times or individual jump endpoints.
+        daily = [{"date": day, "observations": value}
+                 for day, value in sorted(cell_daily_counts[cell].items())
+                 if len(cell_daily_nodes[cell][day]) >= MIN_CELL_NODES]
+        cells.append({"south": cell[0], "west": cell[1], "north": cell[2], "east": cell[3],
+                      "observations": count, "distinct_sources": len(cell_nodes[cell]),
+                      "daily_observations": daily,
+                      "daily_withheld": count - sum(d["observations"] for d in daily)})
     recent = []
     ordered = sorted(cells, key=lambda c: (
         cell_last_day[(c["south"], c["west"], c["north"], c["east"])],

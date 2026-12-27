@@ -8,6 +8,32 @@
         return el;
     };
     let request = 0, map = null, cells = null, fittedCells = null;
+    const rectangles = new Map();
+    const cellKey = c => JSON.stringify([c.south,c.west,c.north,c.east]);
+    function regionDetails(c, place, total) {
+        const content = make("div",null,"gnss-region-details");
+        content.append(make("strong",place ? place.country+" · "+place.city : "Previous reported region",
+            "gnss-region-title"));
+        const stats = make("dl",null,"gnss-region-stats");
+        for (const [label,value] of [
+            ["Anomalous observations",c.observations],
+            ["Distinct sources",c.distinct_sources ?? "—"],
+            ["Share of all suspected",total ? (100*c.observations/total).toFixed(1)+"%" : "—"]
+        ]) stats.append(make("dt",label),make("dd",String(value)));
+        content.append(stats,make("strong","Daily history (UTC)"));
+        const daily = make("div",null,"gnss-region-days");
+        for(const d of c.daily_observations || []) {
+            const row = make("div",null,"gnss-region-day");
+            row.append(make("span",d.date),make("strong",String(d.observations)));
+            daily.append(row);
+        }
+        if(!daily.children.length) daily.append(make("span","No qualifying daily breakdown."));
+        content.append(daily);
+        if(c.daily_withheld) content.append(make("div",
+            c.daily_withheld+" observations not shown by day (source threshold).","gnss-region-note"));
+        content.append(make("div","Historical aggregate; not verified device locations.","gnss-region-note"));
+        return content;
+    }
     function renderMap(report) {
         if (!window.L) {
             $("map-status").textContent = "Map unavailable.";
@@ -21,13 +47,19 @@
             cells = L.layerGroup().addTo(map);
         }
         cells.clearLayers();
+        rectangles.clear();
+        const places = new Map((report.recent_cells || []).map(c=>[cellKey(c),c.place]));
+        const total = report.days.reduce((n,d)=>n+d.suspected,0);
         const allBounds = [];
         for (const c of report.origin_cells || []) {
             const bounds = [[c.south,c.west],[c.north,c.east]];
             if (!bounds.flat().every(Number.isFinite)) continue;
             allBounds.push(...bounds);
-            L.rectangle(bounds,{color:"#16a9c4",weight:1,fillOpacity:0.35})
-                .bindTooltip(String(c.observations)+" anomalous observations").addTo(cells);
+            const rect = L.rectangle(bounds,{color:"#16a9c4",weight:1,fillOpacity:0.35})
+                .bindTooltip(String(c.observations)+" anomalous observations")
+                .bindPopup(regionDetails(c,places.get(cellKey(c)),total),{maxWidth:300})
+                .addTo(cells);
+            rectangles.set(cellKey(c),rect);
         }
         map.invalidateSize();
         const signature = JSON.stringify(allBounds);
@@ -56,7 +88,10 @@
             );
             button.disabled = !map || !bounds.flat().every(Number.isFinite);
             button.addEventListener("click",()=>{
-                if(map) map.fitBounds(bounds,{maxZoom:9,padding:[20,20]});
+                if(map) {
+                    map.fitBounds(bounds,{maxZoom:9,padding:[20,20]});
+                    rectangles.get(cellKey(c))?.openPopup();
+                }
             });
             list.append(button);
         }
@@ -100,7 +135,8 @@
             $("summary").replaceChildren();
             $("rows").replaceChildren();
             $("recent").replaceChildren();
-                if(cells) cells.clearLayers();
+            if(cells) cells.clearLayers();
+            rectangles.clear();
             $("map-status").textContent="";
             $("status").textContent=error.message;
         }

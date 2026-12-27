@@ -63,7 +63,8 @@ test("GNSS last-detected list labels previous reported regions and focuses map",
         },
         createElement(){return new Element();}
     };
-    const rectangles=[], fits=[];
+    const rectangles=[], fits=[], popups=[];
+    let opened=0;
     let usedSharedTiles=false;
     const map={
         setView(){return this;},
@@ -74,14 +75,15 @@ test("GNSS last-detected list labels previous reported regions and focuses map",
     const L={
         map(){return map;},
         layerGroup(){return layer;},
-        rectangle(bounds){rectangles.push(bounds);return {bindTooltip(){return this;},addTo(){return this;}};}
+        rectangle(bounds){rectangles.push(bounds);return {bindTooltip(){return this;},bindPopup(content){popups.push(content);return this;},openPopup(){opened++;},addTo(){return this;}};}
     };
     const window={L,createMapTileLayer(m){assert.equal(m,map);usedSharedTiles=true;}};
     const fetch=async()=>({ok:true,json:async()=>({
         timezone:"UTC",cell_center_max_km:10,min_cell_nodes:2,
-        origin_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
+        origin_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3,distinct_sources:2,
+            daily_observations:[{date:"2020-01-02",observations:2}],daily_withheld:1}],
         recent_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3,last_detected:"2020-01-02",place:{city:"Example City",country:"Example Country",distance_km:4}}],
-        days:[]
+        days:[{date:"2020-01-02",positions:10,comparable:9,suspected:6}]
     })});
     const code=fs.readFileSync(path.join(__dirname,"../frontend/js/gnss_anomalies.js"),"utf8");
     vm.runInNewContext(code,{window,L,document,fetch,encodeURIComponent});
@@ -95,6 +97,15 @@ test("GNSS last-detected list labels previous reported regions and focuses map",
     assert.match(row.children[1].textContent,/2020-01-02 UTC · 3 obs/);
     row.events.click();
     assert.equal(fits.length,2);
+    assert.equal(opened,1);
+    assert.equal(popups.length,1);
+    const content=popups[0];
+    assert.equal(content.children[0].textContent,"Example Country · Example City");
+    assert.equal(content.children[1].children[1].textContent,"3");
+    assert.equal(content.children[1].children[3].textContent,"2");
+    assert.equal(content.children[1].children[5].textContent,"50.0%");
+    assert.equal(content.children[3].children[0].children[0].textContent,"2020-01-02");
+    assert.match(content.children[4].textContent,/1 observations not shown/);
     assert.equal(JSON.stringify(fits[1]),JSON.stringify([[40,10],[40.1,10.13]]));
     assert.match(document.getElementById("gnss-map-status").textContent,/Previous reported regions/);
     assert.match(document.getElementById("gnss-map-status").textContent,/within 10 km/);

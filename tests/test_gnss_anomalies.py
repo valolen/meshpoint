@@ -68,7 +68,8 @@ class TestGNSSAnomalies(unittest.TestCase):
             insert(database,str(n),"2026-12-24T09:02:00+00:00",50,30)
         report=gnss.summarize(database,7,NOW)
         south,west,north,east=gnss.cell_for_position((50,30))
-        assert report["origin_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":2}]
+        assert report["origin_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":2,
+            "distinct_sources":2,"daily_observations":[{"date":"2026-12-24","observations":2}],"daily_withheld":0}]
 
     def test_nearest_place_and_recent_regions_are_local_and_sorted(self):
         place=gnss.nearest_place(-12.0461,-77.052)
@@ -86,7 +87,21 @@ class TestGNSSAnomalies(unittest.TestCase):
         assert [c["last_detected"] for c in recent]==["2026-12-24","2026-12-23"]
         assert recent[0]["place"]["country"]=="Japan"
         assert recent[1]["place"]["country"]=="Peru"
-        assert set(recent[0])=={"south","west","north","east","observations","last_detected","place"}
+        assert set(recent[0])=={"south","west","north","east","observations","last_detected","place",
+                                 "distinct_sources","daily_observations","daily_withheld"}
+
+    def test_daily_details_require_distinct_sources_per_day(self):
+        for day, nodes in [("2026-12-23",["a","b"]),("2026-12-24",["a"])]:
+            for node in nodes:
+                insert(self.database,node,day+"T09:00:00+00:00",38,25)
+                insert(self.database,node,day+"T09:01:00+00:00",-12,-77)
+                insert(self.database,node,day+"T09:02:00+00:00",38,25)
+        report=gnss.summarize(self.database,7,NOW)
+        cell=report["origin_cells"][0]
+        self.assertEqual(cell["observations"],3)
+        self.assertEqual(cell["distinct_sources"],2)
+        self.assertEqual(cell["daily_observations"],[{"date":"2026-12-23","observations":2}])
+        self.assertEqual(cell["daily_withheld"],1)
 
     def test_unconfirmed_origin_remains_unknown(self):
         for n in range(2):
@@ -106,7 +121,8 @@ class TestGNSSAnomalies(unittest.TestCase):
         report=gnss.summarize(self.database,7,NOW)
         assert report["unknown_origin"]==0
         south,west,north,east=gnss.cell_for_position((38,25))
-        assert report["origin_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":4}]
+        assert report["origin_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":4,
+            "distinct_sources":2,"daily_observations":[{"date":"2026-12-24","observations":4}],"daily_withheld":0}]
 
     def test_grid_center_within_ten_km_at_all_latitudes(self):
         for lat in (-90,-89.999,-89.9,-85,-70,-45,-12.34,-0.1,0,0.1,45,50,70,85,89.9,89.999,90):

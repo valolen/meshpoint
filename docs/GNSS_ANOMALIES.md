@@ -32,7 +32,13 @@ earlier reported region is the device's real location.
 **Last Detected** lists up to 30 qualifying previous reported regions by most recent UTC
 day, with observation counts and the nearest populated place to each cell's
 center. Selecting an entry focuses the corresponding aggregate area on the
-map. The country is the catalogued country of the nearest listed place,
+map and opens the same detail popup as clicking the map cell. The popup shows
+period observation count, distinct-source count, share of all suspected
+observations and daily counts (UTC). Daily counts are shown only for days
+with at least two distinct sources in that cell; observations below this
+threshold are counted together without day-level details. No individual
+source IDs, precise positions, exact timestamps or jump endpoints are shown.
+The country is the catalogued country of the nearest listed place,
 not a boundary lookup or the device's true whereabouts.
 
 Place names are resolved entirely offline from the bundled Natural Earth

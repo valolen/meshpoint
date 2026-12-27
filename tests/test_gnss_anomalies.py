@@ -63,7 +63,20 @@ class TestGNSSAnomalies(unittest.TestCase):
             insert(database,str(n),"2026-12-24T09:00:00+00:00",50,30)
             insert(database,str(n),"2026-12-24T09:01:00+00:00",-12.34,-77.12)
         report=gnss.summarize(database,7,NOW)
-        assert report["reported_cells"]==[{"south":-15,"west":-80,"observations":2}]
+        south,west,north,east=gnss.cell_for_position((-12.34,-77.12))
+        assert report["reported_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":2}]
+
+    def test_grid_center_within_ten_km_at_all_latitudes(self):
+        for lat in (-90,-89.999,-89.9,-85,-70,-45,-12.34,-0.1,0,0.1,45,50,70,85,89.9,89.999,90):
+            for lon in (-180,-179.999,-77.12,-0.001,0,30,179.999,180):
+                south,west,north,east=gnss.cell_for_position((lat,lon))
+                center=((south+north)/2,(west+east)/2)
+                for point in ((lat,lon),(south,west),(south,east),(north,west),(north,east)):
+                    self.assertLessEqual(gnss.distance_km(point,center),10)
+                self.assertLessEqual(south-1e-9,lat)
+                self.assertLessEqual(lat,north+1e-9)
+                self.assertLessEqual(west-1e-9,lon)
+                self.assertLessEqual(lon,east+1e-9)
 
 
     def test_stale_baseline_not_classified_and_kyiv_midnight(self):

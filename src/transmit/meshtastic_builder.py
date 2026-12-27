@@ -124,7 +124,10 @@ class MeshtasticPacketBuilder:
         recipient_public_key: bytes | None = None,
     ) -> bytes | None:
         """Build a ROUTING ACK for an inbound direct message."""
-        routing_payload = b""
+        # Routing.variant is a protobuf oneof. Encode error_reason=NONE
+        # explicitly (field 3, varint 0), as firmware allocAckNak does.
+        # An empty Routing message leaves the variant unset.
+        routing_payload = b"\x18\x00"
         inner = self._serialize_data(
             PORTNUM_ROUTING, routing_payload, request_id=request_id
         )

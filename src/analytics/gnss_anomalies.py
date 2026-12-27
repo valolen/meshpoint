@@ -19,7 +19,8 @@ BASELINE_AGE = timedelta(hours=24)
 MAX_SPEED_KMH = 1200
 MIN_JUMP_KM = 50
 MAX_ROWS = 250_000
-CELL_DEGREES = 5
+CELL_LAT_DEGREES = 0.1
+CELL_CENTER_MAX_KM = 10
 MIN_CELL_NODES = 2
 MAX_ALERT_CSV_SIZE = 256_000
 
@@ -107,10 +108,23 @@ def import_daily_alerts(db_path, contents, now=None):
 
 
 def cell_for_position(p):
-    """Only coarse reported (not true) coordinates, never exact positions."""
+    """Return historical aggregate grid bounds, not the individual position.
+
+    Latitude bands are 0.1 degrees. Divide each band into equal longitude
+    sectors, using the largest cosine in the band to bound its width.
+    Each side is at most about 11.12 km; the center is within 10 km of
+    every point in the cell, including near the poles/antimeridian.
+    """
     lat, lon = p
-    return (min(85, math.floor(lat/CELL_DEGREES)*CELL_DEGREES),
-            min(175, math.floor(lon/CELL_DEGREES)*CELL_DEGREES))
+    band = min(1799, max(0, math.floor((lat + 90) * 10)))
+    south = round(band / 10 - 90, 1)
+    north = round(south + CELL_LAT_DEGREES, 1)
+    nearest_equator = 0 if south <= 0 <= north else min(abs(south), abs(north))
+    sectors = max(1, math.ceil(360 * math.cos(math.radians(nearest_equator)) / CELL_LAT_DEGREES))
+    index = min(sectors - 1, max(0, math.floor((lon + 180) * sectors / 360)))
+    west = -180 + index * 360 / sectors
+    east = -180 + (index + 1) * 360 / sectors
+    return south, west, north, east
 
 
 def summarize(db_path, days=7, now=None):
@@ -177,10 +191,11 @@ def summarize(db_path, days=7, now=None):
                 # Do not promote an implausible position to a baseline.
                 continue
             baseline[node] = (t, p)
-    cells = [{"south": lat, "west": lon, "observations": count}
-             for (lat, lon), count in sorted(cell_counts.items())
-             if len(cell_nodes[(lat, lon)]) >= MIN_CELL_NODES]
+    cells = [{"south": cell[0], "west": cell[1], "north": cell[2], "east": cell[3],
+              "observations": count}
+             for cell, count in sorted(cell_counts.items())
+             if len(cell_nodes[cell]) >= MIN_CELL_NODES]
     return {"days": list(result.values()), "timezone": "Europe/Kyiv",
-            "reported_cells": cells, "cell_degrees": CELL_DEGREES, "min_cell_nodes": MIN_CELL_NODES,
+            "reported_cells": cells, "cell_center_max_km": CELL_CENTER_MAX_KM, "min_cell_nodes": MIN_CELL_NODES,
             "min_jump_km": MIN_JUMP_KM, "max_speed_kmh": MAX_SPEED_KMH,
             "baseline_hours": 24}

@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="css/radio_channels.css" />
     <link rel="stylesheet" href="css/radio_readout.css" />
     <link rel="stylesheet" href="css/stats.css" />
-    <link rel="stylesheet" href="css/lorawan.css?v=axon-rf-monitor-1" />
+    <link rel="stylesheet" href="css/lorawan.css?v=axon-gnss-1" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="stylesheet" href="css/viewer_access.css" />
     <link rel="stylesheet" href="css/theme_editor.css" />
@@ -159,6 +159,7 @@
                     </li>
                     <li class="sidebar__item"><a href="#/lorawan" class="sidebar__link" data-route="lorawan"><span class="sidebar__icon" aria-hidden="true">◉</span><span class="sidebar__label">LoRaWAN</span></a></li>
                     <li class="sidebar__item"><a href="#/rf-monitor" class="sidebar__link" data-route="rf-monitor"><span class="sidebar__icon" aria-hidden="true">⌁</span><span class="sidebar__label">RF Monitor</span></a></li>
+                    <li class="sidebar__item"><a href="#/gnss-anomalies" class="sidebar__link" data-route="gnss-anomalies"><span class="sidebar__icon" aria-hidden="true">⌖</span><span class="sidebar__label">GNSS Anomalies</span></a></li>
                     <li class="sidebar__group-header" aria-hidden="true">
                         <span class="sidebar__group-header-label">Ops</span>
                     </li>
@@ -542,6 +543,24 @@
                         </form>
                         <div id="rfm-job" role="status"></div>
                     </div>
+                </div>
+            </section>
+
+            <section class="section" data-section="gnss-anomalies" style="display:none">
+                <div class="lorawan-monitor rf-monitor">
+                    <header><h1>GNSS Anomalies</h1><div class="lorawan-controls"><button type="button" id="gnss-refresh">Refresh</button></div></header>
+                    <div class="rfm-filters"><label>Period <select id="gnss-days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div>
+                    <div id="gnss-status" role="status">Not loaded yet.</div>
+                    <div class="rfm-filters gnss-archive"><label>Kyiv daily alert CSV <input type="file" id="gnss-archive" accept=".csv,text/csv"></label><button type="button" id="gnss-import">Import archive</button><a href="https://air-alert-stat.com/en/open-data" target="_blank" rel="noopener noreferrer">Daily data source</a><span id="gnss-import-status" role="status"></span></div>
+                    <div class="cards" id="gnss-summary"></div>
+                    <h2>Suspected position anomalies</h2>
+                    <div id="gnss-chart" class="rfm-chart"></div>
+                    <h2>Coarse locations reported by anomalous packets</h2>
+                    <div id="gnss-map" aria-label="Historical reported anomaly regions"></div>
+                    <div id="gnss-map-status" role="status"></div>
+                    <h2>Daily history</h2>
+                    <div class="tablewrap"><table><thead><tr><th>Date</th><th>Positions</th><th>Comparable</th><th>Suspected</th><th>Share</th><th>Kyiv alert duration</th></tr></thead><tbody id="gnss-rows"></tbody></table></div>
+                    <p>Historical, aggregate diagnostics. A jump of at least 50 km at an implied speed over 1,200 km/h is a suspected anomaly, not proof of spoofing. A recent baseline is required. Only historical aggregate reported locations are shown, not inferred actual locations or individual devices. Alert durations are optional imported daily Kyiv data; missing values are unknown. Importing replaces the previous alert archive.</p>
                 </div>
             </section>
 
@@ -1150,9 +1169,10 @@
     <script src="js/viewer_access.js"></script>
     <script src="js/lorawan_monitor.js"></script>
     <script src="js/rf_monitor.js?v=1"></script>
+    <script src="js/gnss_anomalies.js?v=1"></script>
     <script src="js/recovery_settings.js?v=3"></script>
     <script src="js/concentrator_channels.js?v=axon-if-rx-1"></script>
-    <script src="js/app.js?v=axon-message-node-nav-1"></script>
+    <script src="js/app.js?v=axon-gnss-1"></script>
 <script>
     (() => {
         const grip = document.querySelector('.dashboard__splitter');

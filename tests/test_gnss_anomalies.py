@@ -54,6 +54,7 @@ class TestGNSSAnomalies(unittest.TestCase):
         assert set(day)=={"date","positions","comparable","suspected"}
         assert report["days"][-1]["date"]=="2026-12-25"
         assert not report["reported_cells"]
+        assert not report["recent_cells"]
         assert "source_id" not in json.dumps(report)
 
 
@@ -65,6 +66,22 @@ class TestGNSSAnomalies(unittest.TestCase):
         report=gnss.summarize(database,7,NOW)
         south,west,north,east=gnss.cell_for_position((-12.34,-77.12))
         assert report["reported_cells"]==[{"south":south,"west":west,"north":north,"east":east,"observations":2}]
+
+    def test_nearest_place_and_recent_regions_are_local_and_sorted(self):
+        place=gnss.nearest_place(-12.0461,-77.052)
+        assert place["city"]=="Lima" and place["country"]=="Peru"
+        assert place["distance_km"]==0
+        for n in range(2):
+            insert(self.database,"a"+str(n),"2026-12-23T09:00:00+00:00",0,30)
+            insert(self.database,"a"+str(n),"2026-12-23T09:01:00+00:00",-12.0461,-77.052)
+            insert(self.database,"b"+str(n),"2026-12-24T09:00:00+00:00",0,30)
+            insert(self.database,"b"+str(n),"2026-12-24T09:01:00+00:00",35.6762,139.6503)
+        report=gnss.summarize(self.database,7,NOW)
+        recent=report["recent_cells"]
+        assert [c["last_detected"] for c in recent]==["2026-12-24","2026-12-23"]
+        assert recent[0]["place"]["country"]=="Japan"
+        assert recent[1]["place"]["country"]=="Peru"
+        assert set(recent[0])=={"south","west","north","east","observations","last_detected","place"}
 
     def test_grid_center_within_ten_km_at_all_latitudes(self):
         for lat in (-90,-89.999,-89.9,-85,-70,-45,-12.34,-0.1,0,0.1,45,50,70,85,89.9,89.999,90):

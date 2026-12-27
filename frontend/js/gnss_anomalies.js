@@ -39,6 +39,28 @@
             ? `Cell centers within ${report.cell_center_max_km} km of reported coordinates; minimum ${report.min_cell_nodes} distinct sources per cell.`
             : `No reported cells with at least ${report.min_cell_nodes} distinct sources.`;
     }
+    function renderRecent(report) {
+        const list = $("recent");
+        list.replaceChildren();
+        for (const c of report.recent_cells || []) {
+            const bounds = [[c.south,c.west],[c.north,c.east]];
+            const button = make("button",null,"gnss-recent-row");
+            button.type = "button";
+            const place = c.place;
+            const title = place ? place.country + " · " + place.city : "Unknown region";
+            button.append(
+                make("strong",title,"gnss-recent-place"),
+                make("span",c.last_detected + " UTC · " + c.observations + " obs.","gnss-recent-meta"),
+                make("span",place ? "Nearest listed place · ~"+place.distance_km+" km" : "Local place catalog unavailable","gnss-recent-meta")
+            );
+            button.disabled = !map || !bounds.flat().every(Number.isFinite);
+            button.addEventListener("click",()=>{
+                if(map) map.fitBounds(bounds,{maxZoom:9,padding:[20,20]});
+            });
+            list.append(button);
+        }
+        if(!list.children.length) list.append(make("p","No qualifying reported regions in this period.","gnss-recent-empty"));
+    }
     function render(report) {
         const days = report.days;
         const sum = key => days.reduce((n, d) => n + d[key], 0);
@@ -52,22 +74,15 @@
             $("summary").append(card);
         }
         $("rows").replaceChildren();
-        $("chart").replaceChildren();
         for(const d of days) {
             const pct = rate(d.suspected,d.comparable);
             const tr = make("tr");
             for(const value of [d.date,d.positions,d.comparable,d.suspected,pct])
                 tr.append(make("td",String(value)));
             $("rows").append(tr);
-            const line = make("div",null,"rfm-bar-row");
-            const track = make("div",null,"rfm-bar-track");
-            const bar = make("div",null,"rfm-bar-fill");
-            bar.style.width = (d.comparable ? 100*d.suspected/d.comparable : 0)+"%";
-            track.append(bar);
-            line.append(make("span",d.date),track,make("span",pct));
-            $("chart").append(line);
         }
         renderMap(report);
+        renderRecent(report);
         $("status").textContent = "Completed days · "+report.timezone+" · latest day omitted";
     }
     async function load() {
@@ -83,8 +98,8 @@
             if(seq!==request) return;
             $("summary").replaceChildren();
             $("rows").replaceChildren();
-            $("chart").replaceChildren();
-            if(cells) cells.clearLayers();
+            $("recent").replaceChildren();
+                if(cells) cells.clearLayers();
             $("map-status").textContent="";
             $("status").textContent=error.message;
         }

@@ -77,9 +77,12 @@
 .gnss-map-panel,.gnss-stats-panel {min-width:0;min-height:0}
 .gnss-workspace .panel {height:auto}
 #gnss-map {height:clamp(320px,calc(100vh - 335px),850px);flex:0 0 auto;width:100%;min-width:0;background:var(--bg-card);overflow:hidden}
-#gnss-chart {align-content:start;max-height:clamp(200px,calc(100vh - 410px),740px);gap:5px;padding:8px;border:0;border-radius:0}
-#gnss-chart .rfm-bar-row {grid-template-columns:77px minmax(0,1fr) 48px;gap:6px;font-size:11px}
-#gnss-chart .rfm-bar-track {height:9px}
+#gnss-recent {max-height:clamp(280px,calc(100vh - 365px),850px);padding:6px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+#gnss-recent .gnss-recent-row {display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;padding:8px 10px;flex-shrink:0;border-radius:5px}
+#gnss-recent .gnss-recent-row:hover:not(:disabled) {border-color:var(--accent-cyan)}
+#gnss-recent .gnss-recent-place {color:var(--accent-cyan);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#gnss-recent .gnss-recent-meta {font-size:11px;color:var(--text-secondary)}
+#gnss-recent .gnss-recent-empty {font-size:12px;color:var(--text-muted);padding:8px}
 .gnss-history {height:auto;margin-top:8px}
 .gnss-history .tablewrap {max-height:190px;border:0;border-radius:0;overflow:auto}
 .gnss-history thead {position:sticky;top:0;z-index:1}

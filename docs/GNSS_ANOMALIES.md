@@ -19,3 +19,16 @@ be classified. Reports are limited by existing packet retention.
 The map shows only approximately 11 km grid cells (center within 10 km of the reported coordinates) of **reported anomalous coordinates**
 aggregated across the period, with at least two distinct sources per cell (experimental threshold).
 No individual identifiers or precise coordinates are returned by the API.
+
+**Last Detected** lists up to 30 qualifying reported regions by most recent UTC
+day, with observation counts and the nearest populated place to each cell's
+center. Selecting an entry focuses the corresponding aggregate area on the
+map. The country is the catalogued country of the nearest listed place,
+not a boundary lookup or the device's true whereabouts.
+
+Place names are resolved entirely offline from the bundled Natural Earth
+1:10m populated places simple data (public domain, 7,342 records). The
+compact catalog contains names, country labels and public city coordinates.
+Source: https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/
+Source GeoJSON blob: 4da9c6b27b5cd41d7c930ea9cd0c1f84548b65fb.
+No anomaly coordinates are submitted to a geocoding service.

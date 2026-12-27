@@ -7,6 +7,7 @@ import sqlite3
 from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, time, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 
 BASELINE_AGE = timedelta(hours=24)
@@ -16,6 +17,7 @@ MAX_ROWS = 250_000
 CELL_LAT_DEGREES = 0.1
 CELL_CENTER_MAX_KM = 10
 MIN_CELL_NODES = 2
+RECENT_CELL_LIMIT = 30
 
 
 def distance_km(a, b):
@@ -59,6 +61,34 @@ def cell_for_position(p):
     return south, west, north, east
 
 
+def _unit_vector(lat, lon):
+    lat, lon = math.radians(lat), math.radians(lon)
+    c = math.cos(lat)
+    return c * math.cos(lon), c * math.sin(lon), math.sin(lat)
+
+
+@lru_cache(maxsize=1)
+def _place_catalog():
+    """Public Natural Earth populated places; no network lookup."""
+    try:
+        raw = json.loads(Path(__file__).with_name("gnss_places.json").read_text(encoding="utf-8"))
+        return tuple((city, country, lat, lon, _unit_vector(lat, lon))
+                     for city, country, lat, lon in raw)
+    except (OSError, TypeError, ValueError):
+        return ()
+
+
+def nearest_place(lat, lon):
+    catalog = _place_catalog()
+    if not catalog:
+        return None
+    x, y, z = _unit_vector(lat, lon)
+    city, country, city_lat, city_lon, _ = max(
+        catalog, key=lambda row: x * row[4][0] + y * row[4][1] + z * row[4][2])
+    return {"city": city, "country": country,
+            "distance_km": round(distance_km((lat, lon), (city_lat, city_lon)))}
+
+
 def summarize(db_path, days=7, now=None):
     if not 1 <= days <= 30:
         raise ValueError("days must be between 1 and 30")
@@ -78,6 +108,7 @@ def summarize(db_path, days=7, now=None):
     baseline = {}
     cell_counts = defaultdict(int)
     cell_nodes = defaultdict(set)
+    cell_last_day = {}
     with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         rows = db.execute(
             """SELECT source_id, timestamp, decoded_payload
@@ -119,6 +150,7 @@ def summarize(db_path, days=7, now=None):
                     cell = cell_for_position(p)
                     cell_counts[cell] += 1
                     cell_nodes[cell].add(node)
+                    cell_last_day[cell] = day
                 # Do not promote an implausible position to a baseline.
                 continue
             baseline[node] = (t, p)
@@ -126,7 +158,15 @@ def summarize(db_path, days=7, now=None):
               "observations": count}
              for cell, count in sorted(cell_counts.items())
              if len(cell_nodes[cell]) >= MIN_CELL_NODES]
-    return {"days": list(result.values()), "timezone": "UTC",
+    recent = []
+    ordered = sorted(cells, key=lambda c: (
+        cell_last_day[(c["south"], c["west"], c["north"], c["east"])],
+        c["observations"]), reverse=True)
+    for c in ordered[:RECENT_CELL_LIMIT]:
+        cell = (c["south"], c["west"], c["north"], c["east"])
+        place = nearest_place((cell[0]+cell[2])/2, (cell[1]+cell[3])/2)
+        recent.append({**c, "last_detected": cell_last_day[cell], "place": place})
+    return {"days": list(result.values()), "timezone": "UTC", "recent_cells": recent,
             "reported_cells": cells, "cell_center_max_km": CELL_CENTER_MAX_KM, "min_cell_nodes": MIN_CELL_NODES,
             "min_jump_km": MIN_JUMP_KM, "max_speed_kmh": MAX_SPEED_KMH,
             "baseline_hours": 24}

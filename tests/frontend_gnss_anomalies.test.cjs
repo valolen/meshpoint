@@ -54,7 +54,7 @@ test("GNSS page loads daily data, distinguishes comparable from missing, and cle
     assert.equal(get("status").textContent,"Administrator access required.");
 });
 
-test("GNSS map uses per-cell geographic bounds and shared map tiles", async () => {
+test("GNSS last-detected list labels reported regions and focuses map", async () => {
     const elements=new Map();
     const document={
         getElementById(id) {
@@ -80,6 +80,7 @@ test("GNSS map uses per-cell geographic bounds and shared map tiles", async () =
     const fetch=async()=>({ok:true,json:async()=>({
         timezone:"UTC",cell_center_max_km:10,min_cell_nodes:2,
         reported_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3}],
+        recent_cells:[{south:40,west:10,north:40.1,east:10.13,observations:3,last_detected:"2020-01-02",place:{city:"Example City",country:"Example Country",distance_km:4}}],
         days:[]
     })});
     const code=fs.readFileSync(path.join(__dirname,"../frontend/js/gnss_anomalies.js"),"utf8");
@@ -89,5 +90,11 @@ test("GNSS map uses per-cell geographic bounds and shared map tiles", async () =
     assert.equal(usedSharedTiles,true);
     assert.equal(JSON.stringify(rectangles),JSON.stringify([[[40,10],[40.1,10.13]]]));
     assert.equal(fits.length,1);
+    const row=document.getElementById("gnss-recent").children[0];
+    assert.equal(row.children[0].textContent,"Example Country · Example City");
+    assert.match(row.children[1].textContent,/2020-01-02 UTC · 3 obs/);
+    row.events.click();
+    assert.equal(fits.length,2);
+    assert.equal(JSON.stringify(fits[1]),JSON.stringify([[40,10],[40.1,10.13]]));
     assert.match(document.getElementById("gnss-map-status").textContent,/within 10 km/);
 });

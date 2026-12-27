@@ -27,8 +27,8 @@
         }
         map.invalidateSize();
         $("map-status").textContent = report.reported_cells.length
-            ? "5° cells of reported coordinates; minimum five distinct sources per cell."
-            : "No reported cells with enough distinct sources.";
+            ? `${report.cell_degrees}° cells of reported coordinates; minimum ${report.min_cell_nodes} distinct sources per cell.`
+            : `No reported cells with at least ${report.min_cell_nodes} distinct sources.`;
     }
     async function importArchive() {
         const file=$("archive").files[0];

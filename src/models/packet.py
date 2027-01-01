@@ -125,3 +125,12 @@ class Packet:
         if self.signal:
             result["signal"] = self.signal.to_dict()
         return result
+
+    def to_local_dict(self) -> dict:
+        """Dashboard diagnostics, not the upstream or MQTT wire format."""
+        result = self.to_dict()
+        if (self.capture_source == "concentrator" and self.signal is not None
+                and self.signal.frequency_offset_hz is not None):
+            result["signal"]["frequency_offset_hz"] = self.signal.frequency_offset_hz
+        return result
+

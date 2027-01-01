@@ -65,15 +65,16 @@ def decode_header(payload: bytes) -> dict:
 async def store_frame(db, raw) -> dict:
     header = decode_header(raw.payload)
     signal = raw.signal
+    offset = getattr(signal, "frequency_offset_hz", None)
     cursor = await db.execute(
         """INSERT INTO lorawan_frames
            (timestamp, if_chain, frequency_mhz, spreading_factor, bandwidth_khz,
-            coding_rate, rssi, snr, frame_type, header_json, payload)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            coding_rate, rssi, snr, frame_type, header_json, payload, frequency_offset_hz)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (raw.timestamp.isoformat(), raw.if_chain, signal.frequency_mhz,
          signal.spreading_factor, signal.bandwidth_khz, signal.coding_rate,
          signal.rssi, signal.snr, header["frame_type"],
-         json.dumps(header, separators=(",", ":")), raw.payload),
+         json.dumps(header, separators=(",", ":")), raw.payload, offset),
     )
     await db.commit()
     logger.info("PASSIVE LORAWAN if=%s freq=%.4f SF%s type=%s size=%d",
@@ -83,6 +84,7 @@ async def store_frame(db, raw) -> dict:
                 if_chain=raw.if_chain, frequency_mhz=signal.frequency_mhz,
                 spreading_factor=signal.spreading_factor, bandwidth_khz=signal.bandwidth_khz,
                 coding_rate=signal.coding_rate, rssi=signal.rssi, snr=signal.snr,
+                frequency_offset_hz=offset,
                 frame_type=header["frame_type"], header=header,
                 raw_hex=raw.payload.hex().upper(), size=len(raw.payload))
 
@@ -133,3 +135,4 @@ def summarize_devices(rows) -> list[dict]:
         d["frequencies"] = sorted(d["frequencies"])
         d["ports"] = sorted(d["ports"])
     return sorted(devices.values(), key=lambda d: d["last_heard"], reverse=True)
+

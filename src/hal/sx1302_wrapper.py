@@ -82,6 +82,7 @@ class ConcentratorPacket:
     crc_ok: bool
     timestamp_us: int
     if_chain: int = -1
+    freq_offset_hz: Optional[int] = None
 
 
 class SX1302Wrapper:
@@ -402,6 +403,8 @@ class SX1302Wrapper:
                     crc_ok=(pkt.status == STAT_CRC_OK),
                     timestamp_us=pkt.count_us,
                     if_chain=int(pkt.if_chain),
+                    # Existing signed SX1302 HAL ABI field; FSK has no LoRa offset.
+                    freq_offset_hz=int(pkt.freq_offset) if pkt.modulation == MOD_LORA else None,
                 )
             )
 
@@ -721,3 +724,4 @@ class SX1302Wrapper:
             if os.path.exists(path):
                 return path
         return candidates[0]
+

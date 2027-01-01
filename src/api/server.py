@@ -529,7 +529,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         limit = max(1, min(500, limit))
         rows = await pipeline.database.fetch_all(
             """SELECT id, timestamp, if_chain, frequency_mhz, spreading_factor,
-                      bandwidth_khz, coding_rate, rssi, snr, frame_type,
+                      bandwidth_khz, coding_rate, rssi, snr, frame_type, frequency_offset_hz,
                       header_json, hex(payload) AS raw_hex, length(payload) AS size
                FROM lorawan_frames ORDER BY id DESC LIMIT ?""", (limit,))
         for row in rows:
@@ -2041,7 +2041,7 @@ def _on_packet_received(packet: Packet) -> None:
         )
     try:
         loop = asyncio.get_running_loop()
-        loop.create_task(ws_manager.broadcast("packet", packet.to_dict()))
+        loop.create_task(ws_manager.broadcast("packet", packet.to_local_dict()))
     except RuntimeError:
         pass
 
@@ -2066,4 +2066,5 @@ async def _noise_floor_emitter_loop(
                 pass
     except asyncio.CancelledError:
         pass
+
 

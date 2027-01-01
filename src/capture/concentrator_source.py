@@ -189,6 +189,7 @@ class ConcentratorCaptureSource(CaptureSource):
                     bandwidth_khz=BW_MAP.get(pkt.bandwidth, 125.0),
                     coding_rate=_RX_CODING_RATES.get(pkt.coderate, "Unknown"),
                     timestamp=datetime.now(timezone.utc),
+                    frequency_offset_hz=pkt.freq_offset_hz,
                 )
 
                 yield RawCapture(
@@ -203,3 +204,4 @@ class ConcentratorCaptureSource(CaptureSource):
 
             await self._sample_rf_history()
             await asyncio.sleep(self._poll_interval)
+

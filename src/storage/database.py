@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS packets (
     coding_rate      TEXT,
     capture_source   TEXT,
     mqtt_topic       TEXT,
+    frequency_offset_hz INTEGER,
     timestamp        TEXT NOT NULL
 );
 
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS lorawan_frames (
     coding_rate TEXT,
     rssi REAL,
     snr REAL,
+    frequency_offset_hz INTEGER,
     frame_type TEXT NOT NULL,
     header_json TEXT NOT NULL,
     payload BLOB NOT NULL
@@ -142,6 +144,12 @@ class DatabaseManager:
     async def _run_migrations(self) -> None:
         cursor = await self._connection.execute("PRAGMA table_info(packets)")
         pkt_cols = {row[1] for row in await cursor.fetchall()}
+        if "frequency_offset_hz" not in pkt_cols:
+            await self._connection.execute("ALTER TABLE packets ADD COLUMN frequency_offset_hz INTEGER")
+        cursor = await self._connection.execute("PRAGMA table_info(lorawan_frames)")
+        lw_cols = {row[1] for row in await cursor.fetchall()}
+        if "frequency_offset_hz" not in lw_cols:
+            await self._connection.execute("ALTER TABLE lorawan_frames ADD COLUMN frequency_offset_hz INTEGER")
         if "mqtt_topic" not in pkt_cols:
             await self._connection.execute("ALTER TABLE packets ADD COLUMN mqtt_topic TEXT")
             logger.info("Migration: added mqtt_topic column to packets table")
@@ -280,3 +288,4 @@ class DatabaseManager:
 
     async def commit(self) -> None:
         await self.connection.commit()
+

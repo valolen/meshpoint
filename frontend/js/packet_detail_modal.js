@@ -355,6 +355,7 @@ class PacketDetailModal {
         const rssi = sig.rssi != null ? sig.rssi : packet.rssi;
         const snr = sig.snr != null ? sig.snr : packet.snr;
         const freq = sig.frequency_mhz != null ? sig.frequency_mhz : packet.frequency_mhz;
+        const offset = sig.frequency_offset_hz ?? packet.frequency_offset_hz;
         const sf = sig.spreading_factor != null ? sig.spreading_factor : packet.spreading_factor;
         const bw = sig.bandwidth_khz != null ? sig.bandwidth_khz : packet.bandwidth_khz;
         const receiver = packet.protocol === 'meshcore' ? packet.decoded_payload?.meshcore_receiver : null;
@@ -378,6 +379,11 @@ class PacketDetailModal {
         return [
             ...(receiver ? [{ key: 'RF source', val: 'Receiver settings at capture' }] : []),
             { key: 'Frequency', val: freq != null ? `${Number(freq).toFixed(3)} MHz` : 'n/a' },
+            ...(packet.capture_source === 'concentrator' && Number.isFinite(offset) ? [{
+                key: 'Frequency offset',
+                val: (offset > 0 ? '+' : '') + offset + ' Hz' +
+                    (offset > 0 ? ' (below center)' : offset < 0 ? ' (above center)' : ''),
+            }] : []),
             { key: 'Modem', val: modemParts.length ? modemParts.join(' · ') : 'n/a' },
             {
                 key: 'RSSI',
@@ -597,3 +603,4 @@ class PacketDetailModal {
 }
 
 window.PacketDetailModal = new PacketDetailModal();
+

@@ -16,6 +16,9 @@ class SignalMetrics:
     snr: Optional[float] = None
     coding_rate: str = "4/8"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    # HAL receiver-relative offset: channel centre minus transmitter, in Hz.
+    # None means unavailable; zero is a measured value. Local diagnostics only.
+    frequency_offset_hz: Optional[int] = None
 
     @property
     def signal_quality_percent(self) -> Optional[float]:
@@ -36,3 +39,4 @@ class SignalMetrics:
             "signal_quality_percent": self.signal_quality_percent,
             "timestamp": self.timestamp.isoformat(),
         }
+

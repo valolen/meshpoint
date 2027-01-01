@@ -1,6 +1,6 @@
 # AXON Meshpoint — TO FORK
 
-Updated: 2026-12-10.
+Updated: 2027-01-01.
 
 External development watchlist and selective integration ledger. This is NOT the AXON TODO: own inventions, planned features, and defects belong in PROJECT_STATE.md / KNOWN_GAPS.md. Record upstream repository, exact commit, implementation scope, validation, licensing/attribution, and AXON destination before a selective port. Do not merge unrelated code wholesale. A candidate is not an approved or completed port.
 
@@ -8,14 +8,14 @@ External development watchlist and selective integration ledger. This is NOT the
 
 | Priority | Feature | Source | Status |
 |---|---|---|---|
-| 1 | Per-packet frequency error | [parheliatech/meshpoint_mod c3ab787](https://github.com/parheliatech/meshpoint_mod/commit/c3ab787), [2273ee9](https://github.com/parheliatech/meshpoint_mod/commit/2273ee9) | Candidate, not ported |
+| 1 | Per-packet frequency error | [parheliatech/meshpoint_mod c3ab787](https://github.com/parheliatech/meshpoint_mod/commit/c3ab787), [2273ee9](https://github.com/parheliatech/meshpoint_mod/commit/2273ee9) | Adapted in AXON; hardware check pending |
 | 2 | Directed RF NodeInfo | [KMX415 a19dc45](https://github.com/KMX415/meshpoint/commit/a19dc45) | Compare with current AXON manual discovery first |
 | 3 | Survey Controller | [parheliatech/meshpoint_mod 0587984](https://github.com/parheliatech/meshpoint_mod/commit/0587984) | Candidate, not ported |
 
 ### Per-packet frequency offset
 - Source branch feat/packet-freq-offset, 2026-12-02. Carries SX1302 measured frequency error into SignalMetrics.frequency_offset_hz for plugins; upstream leaves it out of to_dict, so API/MQTT payloads are unchanged.
 - Reported sign: receiver channel center minus transmitter; positive means transmitter below center. Author reports verification with known TX shifts. Not independently replicated by AXON.
-- Proposed AXON destination: capture/SignalMetrics, optionally local packet details and LoRaWAN diagnostics after review. Distinguish measured packet offset from configurable RF0 center offset. Preserve existing tuning and privacy; no automatic correction. Check actual HAL ABI/units, invalid readings and local storage compatibility.
+- AXON implementation: existing signed HAL RX field, CRC_OK LoRa only; nullable local SQLite columns in packets and lorawan_frames; local Packet Detail (including RF packets marked Via MQTT). Zero is measured, legacy rows and non-measuring sources are unknown. No change to ctypes ABI, tuning, MQTT/upstream serialization or automatic correction. Sign follows parheliatech and upstream [#224](https://github.com/KMX415/meshpoint/pull/224); verify on Bobcat before treating it as calibrated. Mock HAL, migration, API and frontend tests passed locally; no physical RF test yet.
 
 ### Directed NodeInfo
 - Source feat/v0.8.1, 2026-11-29. Channel-encrypted directed native RF NodeInfo request/reply with correlation, cooldown and stale-response guards; no PKI-only or MQTT bridging in that feature. Author reports four public/private RF exchanges passed.
@@ -51,3 +51,4 @@ Review scope: five recently active public forks plus selected upstream branches,
 
 ### Selective port — update reconnect (2026-12-15)
 - KMX415/meshpoint [3ec6701b](https://github.com/KMX415/meshpoint/commit/3ec6701b): process boot token, reconnect gating, versioned bookmarked dashboard, targeted tests. Adapted into AXON without merging upstream; existing Live Output and Software/DOCS handling retained. Source implementation only; tests and hardware verification pending.
+

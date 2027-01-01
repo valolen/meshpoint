@@ -39,7 +39,8 @@ class PacketRepository:
                 packet_type, hop_limit, hop_start, channel_hash,
                 want_ack, via_mqtt, relay_node, decoded_payload, decrypted,
                 rssi, snr, frequency_mhz, spreading_factor,
-                bandwidth_khz, coding_rate, capture_source, timestamp, mqtt_topic
+                bandwidth_khz, coding_rate, capture_source, timestamp, mqtt_topic,
+                frequency_offset_hz
             )
             """
         params = (
@@ -57,6 +58,8 @@ class PacketRepository:
                 packet.signal.coding_rate if packet.signal else None,
                 packet.capture_source, packet.timestamp.isoformat(),
                 packet.mqtt_topic if packet.capture_source == "mqtt" else None,
+                (packet.signal.frequency_offset_hz
+                 if packet.signal and packet.capture_source == "concentrator" else None),
         )
         placeholders = ", ".join("?" for _ in params)
         if mqtt_once:
@@ -235,7 +238,7 @@ class PacketRepository:
     @staticmethod
     def _row_to_packet(row: dict) -> Packet:
         signal = None
-        if row.get("rssi") is not None:
+        if row.get("rssi") is not None or row.get("frequency_offset_hz") is not None:
             signal = SignalMetrics(
                 rssi=row["rssi"],
                 snr=row.get("snr", 0.0),
@@ -243,6 +246,8 @@ class PacketRepository:
                 spreading_factor=row.get("spreading_factor", 11),
                 bandwidth_khz=row.get("bandwidth_khz", 250.0),
                 coding_rate=row.get("coding_rate") or "Unknown",
+                frequency_offset_hz=(row.get("frequency_offset_hz")
+                                     if row.get("capture_source") == "concentrator" else None),
             )
 
         decoded = None
@@ -275,4 +280,5 @@ class PacketRepository:
             timestamp=datetime.fromisoformat(row["timestamp"]),
             mqtt_topic=row.get("mqtt_topic"),
         )
+
 

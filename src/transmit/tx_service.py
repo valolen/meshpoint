@@ -17,6 +17,7 @@ from typing import Optional
 
 from src.models.packet import Protocol
 from src.transmit.duty_cycle import DutyCycleTracker
+from src.transmit.native_airtime import duty_airtime_ms
 from src.transmit.reply_hop_policy import MeshtasticReplyHopPolicy
 
 logger = logging.getLogger(__name__)
@@ -924,11 +925,17 @@ class TxService:
 
     @staticmethod
     def _native_send_error(code: int) -> str:
+        if code == -6:
+            return "Invalid or unavailable HAL airtime"
         if code == -2:
             return "Duty cycle limit reached"
         return f"Native transmission failed or did not complete (HAL code {code})"
 
     async def _send_native(self, packet, airtime_ms: int) -> int:
+        # Fail closed before queuing: an unknown airtime cannot be budgeted.
+        if type(airtime_ms) is not int or airtime_ms <= 0:
+            return -6
+
         async def transmit():
             async with self._native_tx_lock:
                 # Recheck after queueing: another sender may consume the budget.
@@ -1162,22 +1169,13 @@ class TxService:
         return tx_pkt
 
     async def _get_airtime(self, tx_pkt) -> int:
-        """Compute airtime via the HAL (or estimate if unavailable)."""
+        """Correct the legacy HAL duty charge, not the radio TX timeout."""
         try:
-            return await asyncio.to_thread(
-                self._wrapper.get_time_on_air, tx_pkt
-            )
+            hal_ms = await asyncio.to_thread(self._wrapper.get_time_on_air, tx_pkt)
         except Exception:
-            return self._estimate_airtime(tx_pkt.size, tx_pkt.datarate)
-
-    @staticmethod
-    def _estimate_airtime(payload_size: int, sf: int) -> int:
-        """Rough airtime estimate (ms) when HAL function unavailable."""
-        symbol_time_ms = (2 ** sf) / 250.0
-        n_symbols = 8 + max(
-            ((8 * payload_size - 4 * sf + 28 + 16) // (4 * sf)) * 5 + 8, 0
-        )
-        return int((16 + n_symbols) * symbol_time_ms)
+            logger.exception("Cannot determine native TX airtime")
+            return 0
+        return duty_airtime_ms(tx_pkt, hal_ms)
 
     def _next_packet_id(self) -> int:
         self._packet_counter = (self._packet_counter + 1) & 0xFFFFFFFF
@@ -1428,3 +1426,4 @@ class TxService:
             "4/8": 0x04,
         }
         return rate_map.get(coding_rate, 0x01)
+

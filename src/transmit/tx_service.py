@@ -7,6 +7,8 @@ for Meshtastic, USB/TCP companion for MeshCore.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hashlib
 import logging
 import random
@@ -17,6 +19,9 @@ from typing import Optional
 
 from src.models.packet import Protocol
 from src.transmit.duty_cycle import DutyCycleTracker
+from src.transmit.discovery_exchange import (
+    DiscoveryExchanges, matched_key, native_discovery, valid_key, valid_payload,
+)
 from src.transmit.native_airtime import duty_airtime_ms
 from src.transmit.reply_hop_policy import MeshtasticReplyHopPolicy
 
@@ -86,7 +91,9 @@ class TxService:
         self._mqtt_text_publish = None
         self._mqtt_status_targets = None
         self._mqtt_status_publish = None
-        self._last_discovery_request = None
+        self.discovery_exchanges = DiscoveryExchanges()
+        self.discovery_active_radio = None
+        self.discovery_channel_config = None
         self._native_send_tasks = set()
         self._crypto = crypto
         self._channel_plan = channel_plan
@@ -553,17 +560,55 @@ class TxService:
     def set_mqtt_trace_publisher(self, callback) -> None:
         self._mqtt_trace_publish = callback
 
-    async def send_discovery_request(self, destination: str, kind: str) -> SendResult:
-        """One manual RF request on the configured primary channel."""
-        def failed(message):
-            return SendResult(success=False, protocol="meshtastic", error=message)
+    @property
+    def discovery_enabled(self) -> bool:
+        return bool(self._wrapper is not None and self._config is not None
+                    and self._config.enabled and self._crypto is not None
+                    and self.discovery_active_radio is not None
+                    and self.discovery_channel_config is not None
+                    and not (self._meshtasticd_tx is not None and self._meshtasticd_tx.connected))
+
+    def _resolve_discovery_channel(self, channel):
+        """Strict Meshtastic-only lookup in the same order as the UI."""
+        if (type(channel) is not int or not 0 <= channel <= 7
+                or self._crypto is None or self.discovery_channel_config is None):
+            raise ValueError("Invalid discovery channel")
+        config = self.discovery_channel_config()
+        if channel == 0:
+            key = self._crypto._default_key
+            name, encoded = config.primary_channel_name, config.default_key_b64
+        else:
+            channels = list(config.channel_keys.items())
+            if channel > len(channels):
+                raise ValueError("Discovery channel unavailable")
+            name, encoded = channels[channel - 1]
+            key = self._crypto.get_channel_key(name)
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (TypeError, ValueError, binascii.Error):
+            raise ValueError("Invalid discovery channel key") from None
+        if len(raw) not in (1, 16, 32):
+            raise ValueError("Invalid discovery channel key")
+        # CryptoService's shared table can also contain MeshCore keys. A
+        # missing/overwritten key must not silently select a different network.
+        if not valid_key(key) or self._crypto._expand_key(raw) != key:
+            raise ValueError("Discovery channel key unavailable")
+        channel_hash = self._crypto.compute_channel_hash(name, key)
+        if not channel_hash:
+            raise ValueError("Discovery requires a nonzero channel hash")
+        return channel_hash, key
+
+    async def send_discovery_request(
+        self, destination: str, kind: str, channel: int = 0, hop_limit: int | None = None,
+    ) -> SendResult:
+        """One manual native RF request; pending until a correlated reply."""
+        def failed(message, status="rejected"):
+            return SendResult(success=False, protocol="meshtastic", error=message, status=status)
 
         if kind not in ("nodeinfo", "position"):
             return failed("Invalid discovery kind")
-        if (not self.meshtastic_enabled or self._wrapper is None
-                or self._config is None or not self._config.enabled
-                or self._crypto is None):
-            return failed("Native Meshtastic TX unavailable")
+        if not self.discovery_enabled:
+            return failed("Native Meshtastic TX unavailable", "unsupported")
         try:
             raw = destination.removeprefix("!")
             if len(raw) != 8 or any(c not in "0123456789abcdefABCDEF" for c in raw):
@@ -573,19 +618,20 @@ class TxService:
             return failed("Invalid discovery destination")
         if dest in RESERVED_NODE_IDS or dest == self._source_node_id:
             return failed("Invalid discovery destination")
-        now = time.monotonic()
-        if self._last_discovery_request is not None and now - self._last_discovery_request < 10:
-            return failed("Discovery cooldown: wait 10 seconds between requests")
+        if hop_limit is None:
+            hop_limit = self._config.hop_limit
+        if type(hop_limit) is not int or not 0 <= hop_limit <= 7:
+            return failed("Invalid hop limit")
+        try:
+            channel_hash, channel_key = self._resolve_discovery_channel(channel)
+        except ValueError as exc:
+            return failed(str(exc))
         builder = self._get_builder()
         if builder is None:
             return failed("Builder unavailable")
-        channel_hash, channel_key = self._resolve_channel(0)
-        if not channel_hash or not channel_key:
-            return failed("Primary channel key unavailable")
-        hop_limit = self._config.hop_limit
-        if not 0 <= hop_limit <= 7:
-            return failed("Invalid hop limit")
         packet_id = self._next_packet_id()
+        if not packet_id:
+            packet_id = self._next_packet_id()
         packet_bytes = builder.build_discovery_request(
             self._source_node_id, dest, packet_id, kind,
             channel_key=channel_key, channel_hash=channel_hash,
@@ -595,10 +641,91 @@ class TxService:
         )
         if packet_bytes is None:
             return failed("Discovery packet build failed")
-        self._last_discovery_request = now
-        return await self._send_built_packet(
-            packet_bytes, packet_id, label=f"{kind} request"
+        rid = f"{packet_id:08x}"
+        try:
+            self.discovery_exchanges.begin(rid, f"{dest:08x}", kind, channel_hash, channel_key)
+        except ValueError as exc:
+            return failed(str(exc), "rate_limited")
+        def guard():
+            try:
+                return self.discovery_enabled and self._resolve_discovery_channel(channel) == (channel_hash, channel_key)
+            except Exception:
+                return False
+
+        try:
+            result = await self._send_built_packet(
+                packet_bytes, packet_id, label=f"{kind} request", guard=guard
+            )
+        except asyncio.CancelledError:
+            self.discovery_exchanges.fail(rid, "Discovery transmission interrupted")
+            raise
+        except Exception:
+            logger.exception("Discovery transmission failed")
+            self.discovery_exchanges.fail(rid, "Discovery transmission failed")
+            return SendResult(False, packet_id=rid, protocol="meshtastic",
+                              error="Discovery transmission failed", status="transmission_failed")
+        if not result.success:
+            self.discovery_exchanges.fail(rid, result.error)
+        result.packet_id = rid
+        result.status = self.discovery_exchanges.status(rid)["status"]
+        return result
+
+    async def reply_nodeinfo(self, packet) -> None:
+        """Reply to a valid directed RF NodeInfo request; never to MQTT or passive RF."""
+        if not self.discovery_enabled or not native_discovery(packet):
+            return
+        if packet.packet_type.value != "nodeinfo" or packet.destination_id.lower() != f"{self._source_node_id:08x}":
+            return
+        data = packet.decoded_payload or {}
+        if data.get("want_response") is not True or data.get("request_id") or not valid_payload(packet):
+            return
+        try:
+            source, request_id = int(packet.source_id, 16), int(packet.packet_id, 16)
+        except (TypeError, ValueError):
+            return
+        if (source in RESERVED_NODE_IDS or source == self._source_node_id
+                or not 0 < source <= 0xffffffff or not 0 < request_id <= 0xffffffff):
+            return
+        key = matched_key(packet, self._crypto)
+
+        def configured_key_still_matches():
+            for channel in range(min(7, len(self.discovery_channel_config().channel_keys)) + 1):
+                try:
+                    if self._resolve_discovery_channel(channel) == (packet.channel_hash, key):
+                        return True
+                except ValueError:
+                    continue
+            return False
+
+        def guard():
+            # The receive callback is active-network only; recheck after queuing
+            # too, in case the modem or channel keys changed in the meantime.
+            try:
+                return (self.discovery_enabled and self.discovery_active_radio is not None
+                        and self.discovery_active_radio(packet)
+                        and key is not None and matched_key(packet, self._crypto) == key
+                        and configured_key_still_matches())
+            except Exception:
+                return False
+
+        # Do not reply to a hash/name mismatch or to channel 0 (PKI).
+        if not guard():
+            return
+        builder = self._get_builder()
+        if builder is None or not self.discovery_exchanges.permit_reply(packet):
+            return
+        hops, _ = self._reply_hop_fields(packet, self._config.hop_limit)
+        packet_id = self._next_packet_id()
+        frame = builder.build_nodeinfo_reply(
+            self._source_node_id, source, packet_id, channel_key=key,
+            channel_hash=packet.channel_hash, hop_limit=hops, request_id=request_id,
+            long_name=self._config.long_name, short_name=self._config.short_name,
+            hw_model=HW_MODEL_PORTDUINO, public_key=self._crypto.public_key,
         )
+        if frame is not None:
+            result = await self._send_built_packet(frame, packet_id, label="nodeinfo reply", guard=guard)
+            if not result.success:
+                logger.warning("NodeInfo reply failed: %s", result.error)
 
     async def send_traceroute(
         self, destination: str | int, channel: int = 0, hop_limit: int | None = None,
@@ -925,24 +1052,34 @@ class TxService:
 
     @staticmethod
     def _native_send_error(code: int) -> str:
+        if code == -7:
+            return "Discovery RF context changed"
         if code == -6:
             return "Invalid or unavailable HAL airtime"
         if code == -2:
             return "Duty cycle limit reached"
         return f"Native transmission failed or did not complete (HAL code {code})"
 
-    async def _send_native(self, packet, airtime_ms: int) -> int:
+    async def _send_native(self, packet, airtime_ms: int, *, guard=None) -> int:
         # Fail closed before queuing: an unknown airtime cannot be budgeted.
         if type(airtime_ms) is not int or airtime_ms <= 0:
             return -6
 
         async def transmit():
             async with self._native_tx_lock:
+                if guard is not None and not guard():
+                    return -7
                 # Recheck after queueing: another sender may consume the budget.
                 if self._duty and not self._duty.check_budget(airtime_ms):
                     return -2
                 try:
-                    code = await asyncio.to_thread(self._wrapper.send, packet)
+                    def send():
+                        if guard is not None and not guard():
+                            return False, -7
+                        return True, self._wrapper.send(packet)
+                    attempted, code = await asyncio.to_thread(send)
+                    if not attempted:
+                        return code
                 except Exception:
                     logger.exception("Native send failed")
                     code = -1
@@ -959,7 +1096,7 @@ class TxService:
         return await asyncio.shield(task)
 
     async def _send_built_packet(
-        self, packet_bytes: bytes, packet_id: int, *, label: str
+        self, packet_bytes: bytes, packet_id: int, *, label: str, guard=None
     ) -> SendResult:
         tx_pkt = self._build_hal_packet(packet_bytes)
         airtime_ms = await self._get_airtime(tx_pkt)
@@ -973,7 +1110,8 @@ class TxService:
                 airtime_ms=airtime_ms,
             )
 
-        result_code = await self._send_native(tx_pkt, airtime_ms)
+        result_code = (await self._send_native(tx_pkt, airtime_ms, guard=guard)
+                       if guard is not None else await self._send_native(tx_pkt, airtime_ms))
         if result_code == 0:
             logger.info("TX %s OK: id=%08x airtime=%dms", label, packet_id, airtime_ms)
             return SendResult(

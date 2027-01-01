@@ -197,41 +197,128 @@ class NodeDrawer {
         }
         if (!window.meshpointReadOnly && (n.protocol || 'meshtastic') === 'meshtastic'
                 && /^!?[0-9a-f]{8}$/i.test(n.node_id)) {
-            const status = document.createElement('span');
-            status.className = 'nd-discovery-status';
-            status.setAttribute('role', 'status');
-            const buttons = [];
             for (const [kind, label] of [['nodeinfo', 'Request NodeInfo'], ['position', 'Request Position']]) {
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'nd-action-btn nd-action-btn--discovery';
                 setLabel(btn, kind, kind === 'nodeinfo' ? 'NodeInfo' : 'Position');
-                btn.title = label + ' — primary Meshtastic channel';
+                btn.title = label;
                 btn.setAttribute('aria-label', label);
-                buttons.push(btn);
-                btn.addEventListener('click', async () => {
-                    buttons.forEach(b => { b.disabled = true; });
-                    status.dataset.state = 'pending';
-                    status.textContent = 'Sending…';
-                    try {
-                        const res = await fetch('/api/messages/discovery/' + encodeURIComponent(n.node_id) + '/' + kind,
-                            { method: 'POST', credentials: 'same-origin' });
-                        const result = await res.json();
-                        if (!res.ok || !result.success) throw new Error(result.error || result.detail || ('HTTP ' + res.status));
-                        status.dataset.state = 'sent';
-                        status.textContent = (kind === 'position' ? 'Position' : 'NodeInfo') + ' request sent · ' + result.packet_id + ' (reply unverified)';
-                    } catch (e) {
-                        status.dataset.state = 'error';
-                        status.textContent = 'Request failed: ' + e.message;
-                    } finally {
-                        buttons.forEach(b => { b.disabled = false; });
-                    }
-                });
+                btn.addEventListener('click', () => this._runDiscovery(n, kind));
                 div.appendChild(btn);
             }
-            div.appendChild(status);
         }
         return div;
+    }
+
+    async _runDiscovery(node, kind) {
+        if (this._discoveryRunning || window.meshpointReadOnly || this._isLocal(node)) return;
+        this._discoveryRunning = true;
+        const dialog = document.createElement('dialog');
+        dialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;box-sizing:border-box;background:#151e2b;color:#e5e7eb;border:1px solid #334155;border-radius:10px;padding:22px;max-width:90vw;color-scheme:dark;box-shadow:0 12px 40px #0008';
+        const title = document.createElement('p');
+        title.style.cssText = 'font-size:15px;font-weight:600;margin:0 0 16px;overflow-wrap:anywhere';
+        const id = '!' + String(node.node_id).replace(/^!/, '');
+        const name = node.display_name || node.long_name || node.short_name || id;
+        const label = kind === 'position' ? 'Position' : 'NodeInfo';
+        title.textContent = label + ' · ' + name;
+        if (id !== name) {
+            const targetId = document.createElement('span');
+            targetId.style.cssText = 'font-size:12px;font-weight:400;color:#aab8ca;margin-left:8px;white-space:nowrap';
+            targetId.textContent = id;
+            title.appendChild(targetId);
+        }
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.style.cssText = 'font-size:13px;color:#aab8ca;overflow-wrap:anywhere;margin:8px 0 16px';
+        status.textContent = 'Loading channels…';
+        const close = document.createElement('button');
+        close.textContent = 'Close';
+        close.className = 'terminal-button';
+        close.onclick = () => dialog.close();
+        const send = document.createElement('button');
+        send.textContent = 'Request ' + label;
+        send.className = 'terminal-button terminal-button--primary';
+        send.disabled = true;
+        const channel = document.createElement('select');
+        const hops = document.createElement('select');
+        for (let i = 0; i <= 7; i++) hops.add(new Option(String(i), String(i)));
+        hops.value = '4';
+        const controls = document.createElement('div');
+        controls.style.cssText = 'display:flex;gap:12px;align-items:center;margin:12px 0';
+        for (const [caption, input] of [['Channel', channel], ['Hop limit', hops]]) {
+            const field = document.createElement('label');
+            field.textContent = caption;
+            field.style.cssText = 'display:flex;flex-direction:column;gap:6px;color:#aab8ca;font-size:12px;flex:1;min-width:0';
+            input.style.cssText = 'width:100%;padding:8px;border:1px solid #334155;border-radius:5px;background:#0d1520;color:#e5e7eb;font:inherit';
+            field.append(input);
+            controls.append(field);
+        }
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+        actions.append(close, send);
+        dialog.append(title, controls, status, actions);
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        try {
+            const selection = new Promise(resolve => {
+                dialog.addEventListener('close', () => resolve(false), {once:true});
+                send.onclick = () => resolve(true);
+            });
+            const [chResponse, cfgResponse, txResponse] = await Promise.all([
+                fetch('/api/messages/channels'), fetch('/api/config'), fetch('/api/messages/status'),
+            ]);
+            if (!dialog.open) return;
+            if (!txResponse.ok || !(await txResponse.json()).meshtastic?.discovery_enabled) {
+                throw new Error('Native RF discovery unavailable');
+            }
+            if (!chResponse.ok) throw new Error('Channel lookup failed');
+            const available = (await chResponse.json()).filter(c =>
+                c.protocol === 'meshtastic' && Number.isInteger(c.channel) && c.channel >= 0 && c.channel <= 7);
+            for (const c of available) channel.add(new Option(c.channel + ' · ' + c.name, String(c.channel)));
+            if (!available.length) throw new Error('No Meshtastic channels available');
+            if (cfgResponse.ok) {
+                const config = await cfgResponse.json();
+                const limit = config.transmit?.hop_limit;
+                if (Number.isInteger(limit) && limit >= 0 && limit <= 7) hops.value = String(limit);
+            }
+            status.textContent = '';
+            send.disabled = false;
+            if (!(await selection) || !dialog.open) return;
+            const params = new URLSearchParams({channel:channel.value, hop_limit:hops.value});
+            channel.disabled = hops.disabled = true;
+            send.remove();
+            status.textContent = 'Sending…';
+            const response = await fetch('/api/messages/discovery/' + encodeURIComponent(node.node_id)
+                + '/' + kind + '?' + params, {method:'POST', credentials:'same-origin'});
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || result.detail || 'TX failed');
+            const deadline = Date.now() + 100000;
+            status.textContent = 'Waiting for response… (' + result.packet_id + ')';
+            while (dialog.open && Date.now() < deadline) {
+                const rx = await fetch('/api/messages/discovery/status/' + encodeURIComponent(result.packet_id));
+                if (!rx.ok) throw new Error('Request status unavailable');
+                const exchange = await rx.json();
+                if (!dialog.open) return;
+                if (exchange.status === 'response_received') {
+                    status.textContent = exchange.metadata_accepted === false
+                        ? 'Response received · newer data retained' : 'Response received';
+                    if (this._currentNode?.node_id === node.node_id) await this.open(this._currentNode).catch(() => {});
+                    return;
+                }
+                if (exchange.status === 'transmission_failed') throw new Error(exchange.error || 'TX failed');
+                if (exchange.status === 'timeout') break;
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            status.textContent = 'Timeout (90 s). The node may be limiting replies; this does not mean it is offline.';
+        } catch (e) {
+            status.textContent = String(e.message || e);
+            send.disabled = true;
+        } finally {
+            this._discoveryRunning = false;
+            if (!dialog.open) dialog.remove();
+            else dialog.addEventListener('close', () => dialog.remove(), {once:true});
+        }
     }
 
     _buildTracerouteHistory(n) {

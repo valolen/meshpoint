@@ -137,15 +137,25 @@ async def send_traceroute(destination: str, channel: int = 0, hop_limit: Optiona
             "error": result.error, "airtime_ms": result.airtime_ms}
 
 @router.post("/discovery/{destination}/{kind}")
-async def send_discovery_request(destination: str, kind: str,
-                                 _claims: SessionClaims = Depends(require_admin)):
+async def send_discovery_request(destination: str, kind: str, channel: int = 0,
+                                 hop_limit: Optional[int] = None, _claims: SessionClaims = Depends(require_admin)):
     if _tx_service is None:
         raise HTTPException(503, "Transmit service not available")
     if kind not in ("nodeinfo", "position"):
         raise HTTPException(400, "Invalid discovery kind")
-    result = await _tx_service.send_discovery_request(destination, kind)
+    result = await _tx_service.send_discovery_request(destination, kind, channel, hop_limit)
     return {"success": result.success, "packet_id": result.packet_id,
-            "error": result.error, "airtime_ms": result.airtime_ms}
+            "error": result.error, "airtime_ms": result.airtime_ms, "status": result.status}
+
+
+@router.get("/discovery/status/{request_id}")
+async def discovery_status(request_id: str, _claims: SessionClaims = Depends(require_admin)):
+    if _tx_service is None:
+        raise HTTPException(503, "Transmit service not available")
+    status = _tx_service.discovery_exchanges.status(request_id.lower())
+    if status is None:
+        raise HTTPException(404, "Discovery request unknown or expired")
+    return status
 
 
 @router.post("/advert")
@@ -323,6 +333,7 @@ async def get_status():
 
     if _tx_service:
         mt_status["enabled"] = _tx_service.meshtastic_enabled
+        mt_status["discovery_enabled"] = _tx_service.discovery_enabled
         mt_status["node_id"] = f"!{_tx_service.source_node_id:08x}"
         mc_status["enabled"] = _tx_service.meshcore_enabled
 

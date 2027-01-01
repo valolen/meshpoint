@@ -34,7 +34,9 @@ def test_discovery_native_guards_and_cooldown():
         crypto = Mock(public_key=b"p" * 32)
         svc = TxService(wrapper=Mock(), crypto=crypto, transmit_config=cfg,
                         persist_derived_node_id=False)
-        svc._resolve_channel = Mock(return_value=(8, b"k" * 16))
+        svc.discovery_active_radio = Mock(return_value=True)
+        svc.discovery_channel_config = Mock()
+        svc._resolve_discovery_channel = Mock(return_value=(8, b"k" * 16))
         builder = Mock()
         builder.build_discovery_request.return_value = b"frame"
         svc._get_builder = Mock(return_value=builder)

@@ -171,7 +171,7 @@ class NodeCards {
             if (packet.snr != null) n.latest_snr = packet.snr;
             if (sf != null) n.latest_spreading_factor = sf;
             if (bw != null) n.latest_bandwidth_khz = bw;
-            if (packet.decoded_payload?.long_name) {
+            if (packet.discovery_metadata_accepted !== false && packet.decoded_payload?.long_name) {
                 n.long_name = packet.decoded_payload.long_name;
             }
             this._nodes.splice(idx, 1);
@@ -179,8 +179,8 @@ class NodeCards {
         } else {
             this._nodes.unshift({
                 node_id: packet.source_id,
-                long_name: packet.decoded_payload?.long_name || null,
-                short_name: packet.decoded_payload?.short_name || null,
+                long_name: packet.discovery_metadata_accepted === false ? null : packet.decoded_payload?.long_name || null,
+                short_name: packet.discovery_metadata_accepted === false ? null : packet.decoded_payload?.short_name || null,
                 protocol: packet.protocol || 'meshtastic',
                 last_heard: new Date().toISOString(),
                 latest_rssi: packet.rssi,

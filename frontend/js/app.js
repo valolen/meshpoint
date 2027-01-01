@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.concentratorWS.on('packet', (packet) => {
         packetFeed.addPacket(packet);
         if (packetFeed.isMqtt(packet)) return;
-        nodeMap.updateFromPacket(packet);
+        if (packet.discovery_metadata_accepted !== false) nodeMap.updateFromPacket(packet);
         nodeCards.updateFromPacket(packet);
         _incrementPacketCount();
     });

@@ -382,6 +382,29 @@ class MeshtasticPacketBuilder:
             hop_start=hop_limit, want_ack=False, channel_hash=channel_hash,
         ) + ciphertext
 
+    def build_nodeinfo_reply(
+        self, source_id: int, dest: int, packet_id: int, *,
+        channel_key: bytes, channel_hash: int, hop_limit: int,
+        request_id: int, long_name: str, short_name: str,
+        hw_model: int = HW_MODEL_PRIVATE_HW, public_key: bytes | None = None,
+    ) -> bytes | None:
+        """A directed, channel-encrypted reply correlated to a NodeInfo request."""
+        if not channel_key or not channel_hash or not request_id:
+            return None
+        payload = self._serialize_user(
+            f"!{source_id:08x}", long_name, short_name, hw_model, public_key
+        )
+        inner = self._serialize_data(PORTNUM_NODEINFO, payload, request_id=request_id)
+        ciphertext = self._crypto.encrypt_meshtastic(
+            inner, packet_id, source_id, key=channel_key
+        )
+        if ciphertext is None:
+            return None
+        return self._build_header(
+            dest, source_id, packet_id, hop_limit=hop_limit,
+            hop_start=hop_limit, channel_hash=channel_hash,
+        ) + ciphertext
+
     def build_traceroute_request(
         self, source_id: int, dest: int, packet_id: int, *,
         channel_key: bytes | None = None, channel_hash: int = 0x08,

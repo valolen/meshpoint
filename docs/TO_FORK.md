@@ -9,7 +9,7 @@ External development watchlist and selective integration ledger. This is NOT the
 | Priority | Feature | Source | Status |
 |---|---|---|---|
 | 1 | Per-packet frequency error | [parheliatech/meshpoint_mod c3ab787](https://github.com/parheliatech/meshpoint_mod/commit/c3ab787), [2273ee9](https://github.com/parheliatech/meshpoint_mod/commit/2273ee9) | Adapted in AXON; AXM1 field verified |
-| 2 | Directed RF NodeInfo | [KMX415 a19dc45](https://github.com/KMX415/meshpoint/commit/a19dc45) | Compare with current AXON manual discovery first |
+| 2 | Directed RF NodeInfo | [KMX415 a19dc45](https://github.com/KMX415/meshpoint/commit/a19dc45) | Adapted into AXON manual discovery; hardware check pending |
 | 3 | Survey Controller | [parheliatech/meshpoint_mod 0587984](https://github.com/parheliatech/meshpoint_mod/commit/0587984) | Candidate, not ported |
 
 ### Per-packet frequency offset
@@ -19,7 +19,7 @@ External development watchlist and selective integration ledger. This is NOT the
 
 ### Directed NodeInfo
 - Source feat/v0.8.1, 2026-11-29. Channel-encrypted directed native RF NodeInfo request/reply with correlation, cooldown and stale-response guards; no PKI-only or MQTT bridging in that feature. Author reports four public/private RF exchanges passed.
-- Proposed AXON destination: node actions and native request/reply pipeline, only for gaps after inspecting current manual discovery. Preserve private channel selection, response correlation and off-profile receive isolation. Review #164 guard fix 54fe07b before integrating.
+- AXON comparison: existing manual NodeInfo/Position already supported directed requests on the primary channel, a 10 s global cooldown and TX-only feedback. Adapted the useful #171 features into the existing API and drawer rather than importing a second action. Reviewed #164 guard fix [54fe07b](https://github.com/KMX415/meshpoint/commit/54fe07b): AXON checks active RF provenance and the captured decryption-key digest, then rechecks the configured key and radio context before queued/worker TX. Strict selection uses configured Meshtastic indices, not the combined Meshtastic/MeshCore crypto table. Correlation is local, RF-only, including Position (AXON extension); legacy untracked client replies outside active dashboard exchanges retain existing handling. No automatic Position reply, companion or MQTT bridging. See PROJECT_STATE.md for limits and validation.
 
 ### Survey Controller
 - Source feat/survey-controller, 2026-12-02. Opt-in time-limited survey/park/discover jobs, per-step frequency/BW/SF/sync/dwell, authenticated raw-frame API/SSE including CRC states. Author reports TX blocked while job active and normal pipeline restored on completion/cancel/error/watchdog.

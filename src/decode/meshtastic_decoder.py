@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import struct
 from datetime import datetime, timezone
@@ -138,6 +139,7 @@ class MeshtasticDecoder:
                 )
 
         matched_channel_index: Optional[int] = None
+        matched_channel_key_digest = None
         if not decrypted and pre_decoded is None:
             for key_index, key in enumerate(self._crypto.get_all_keys()):
                 decrypted_bytes = self._crypto.decrypt_meshtastic(
@@ -154,6 +156,7 @@ class MeshtasticDecoder:
                 if decoded_payload is not None:
                     decrypted = True
                     matched_channel_index = key_index
+                    matched_channel_key_digest = hashlib.sha256(key).digest()
                     break
 
         if not decrypted and encrypted_payload:
@@ -185,6 +188,7 @@ class MeshtasticDecoder:
             raw_radio_packet=bytes(raw_bytes),
             decrypted=decrypted,
             matched_channel_index=matched_channel_index,
+            matched_channel_key_digest=matched_channel_key_digest,
             remote_channel_name=remote_channel_name,
             signal=signal,
             timestamp=datetime.now(timezone.utc),
@@ -375,6 +379,8 @@ class MeshtasticDecoder:
             decoded, packet_type = dispatch_portnum(portnum, inner)
             if decoded is not None:
                 decoded["ok_to_mqtt"] = bool(data_msg.bitfield & 1)
+                if packet_type in (PacketType.NODEINFO, PacketType.POSITION):
+                    decoded["want_response"] = bool(data_msg.want_response or data_msg.bitfield & 2)
             return decoded, packet_type, bytes(inner) if inner else None, request_id
         except ImportError:
             return (
@@ -409,6 +415,12 @@ class MeshtasticDecoder:
             node.public_key = packet.decoded_payload.get("public_key")
 
         if packet.packet_type == PacketType.POSITION:
+            # Empty directed want_response requests are not GPS fixes.
+            if (packet.capture_source == "concentrator" and not packet.via_mqtt
+                    and packet.decoded_payload.get("want_response")
+                    and not packet.raw_app_payload):
+                node.latest_signal = packet.signal
+                return node
             node.latitude = packet.decoded_payload.get("latitude")
             node.longitude = packet.decoded_payload.get("longitude")
             node.altitude = packet.decoded_payload.get("altitude")

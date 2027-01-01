@@ -73,6 +73,7 @@ class PipelineCoordinator:
         self._telemetry_lock = asyncio.Lock()
 
         self._last_node_update: dict[str, Any] = {}
+        self.discovery_service = None
         self._on_packet_callbacks: list[Callable[[Packet], None]] = []
         self._on_lorawan_callbacks: list[Callable[[dict], None]] = []
         self._on_location_callbacks: list[
@@ -574,12 +575,26 @@ class PipelineCoordinator:
     async def _update_node(self, packet: Packet) -> None:
         if self._is_own_meshtastic_packet(packet):
             return
+        discovery = getattr(self, "discovery_service", None)
+        if discovery is not None and not discovery.discovery_exchanges.observe(
+                packet, discovery.source_node_id, self._crypto):
+            packet.discovery_metadata_accepted = False
+            # Keep heard time/count without overwriting newer names, PKI or GPS.
+            await self._node_repo.increment_packet_count(packet.source_id)
+            return
         decoder = (
             self._router.meshtastic_decoder
             if packet.protocol == Protocol.MESHTASTIC
             else self._router.meshcore_decoder
         )
         node_update = decoder.extract_node_update(packet)
+        if (packet.protocol == Protocol.MESHTASTIC
+                and packet.packet_type == PacketType.POSITION
+                and packet.capture_source == "concentrator" and not packet.via_mqtt
+                and (packet.decoded_payload or {}).get("want_response")
+                and not packet.raw_app_payload):
+            # Preserve the packet in history, but do not plot a fake 0,0 fix.
+            packet.discovery_metadata_accepted = False
         if node_update:
             # RF copies of MQTT positions are still MQTT-origin observations:
             # keep them in the roster without bypassing RF position freshness

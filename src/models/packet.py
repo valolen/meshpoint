@@ -96,6 +96,9 @@ class Packet:
     capture_source: str = "unknown"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     mqtt_topic: Optional[str] = None
+    discovery_metadata_accepted: bool = True
+    # Local-only digest of the actual decryption key (never exported).
+    matched_channel_key_digest: Optional[bytes] = None
 
     @property
     def hop_count(self) -> int:
@@ -129,6 +132,8 @@ class Packet:
     def to_local_dict(self) -> dict:
         """Dashboard diagnostics, not the upstream or MQTT wire format."""
         result = self.to_dict()
+        if not self.discovery_metadata_accepted:
+            result["discovery_metadata_accepted"] = False
         if (self.capture_source == "concentrator" and self.signal is not None
                 and self.signal.frequency_offset_hz is not None):
             result["signal"]["frequency_offset_hz"] = self.signal.frequency_offset_hz

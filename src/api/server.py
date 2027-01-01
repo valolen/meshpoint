@@ -903,6 +903,9 @@ def _setup_inbound_responder(
         relay_manager=coord.relay_manager,
     )
     tx_service.set_telemetry_reply_providers(device_fn, local_fn)
+    coord.discovery_service = tx_service
+    tx_service.discovery_active_radio = coord.is_active_radio_packet
+    tx_service.discovery_channel_config = lambda: coord._config.meshtastic
     handler = MeshtasticInboundHandler(tx_service, our_node_id)
 
     def on_packet(packet: Packet) -> None:
